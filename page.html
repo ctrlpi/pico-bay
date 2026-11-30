@@ -1134,7 +1134,7 @@
       <!-- Help and about. -->
       <button onclick="showReadme()">README.md</button>
       <!-- The pinout of the selected board: setEnabled() makes it the ESP32 one for an ESP32. -->
-      <a id="pinout-link" href="https://pico-bay.ctrlpi.com/pinout/pico"
+      <a id="pinout-link" href="https://pico-bay.com/pinout/pico"
         target="_blank" rel="noopener noreferrer">Pico Pinout ↗</a>
       <button onclick="showAbout()">About Pico Bay…</button>
     </div>
@@ -1953,7 +1953,7 @@
     var espBoard = !!device && (device.bootloader === 'esp-rom' ||
       /ESP32|Espressif/i.test((device.machine || '') + ' ' + (device.label || '')));
     pinoutLink.textContent = espBoard ? 'ESP32 Pinout ↗' : 'Pico Pinout ↗';
-    pinoutLink.href = 'https://pico-bay.ctrlpi.com/pinout/' + (espBoard ? 'esp32' : 'pico');
+    pinoutLink.href = 'https://pico-bay.com/pinout/' + (espBoard ? 'esp32' : 'pico');
   }
 
   // Selects a board: install-mode devices get their install screen, running boards
@@ -3636,10 +3636,10 @@
         '<strong>Version:</strong> {{VERSION}}<br>' +
         '<strong>Author:</strong> ctrlPi<br>' +
         '<strong>License:</strong> MIT<br><br>' +
-        '<a href="https://www.ctrlpi.com" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px">' +
+        '<a href="https://ctrlpi.com" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px">' +
           '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
           '<circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5M8 1.75c1.7 1.7 2.6 3.9 2.6 6.25S9.7 12.55 8 14.25C6.3 12.55 5.4 10.35 5.4 8S6.3 3.45 8 1.75Z"/></svg>' +
-          'www.ctrlPi.com</a>',
+          'ctrlPi.com</a>',
       footerHTML: '<strong>Contact:</strong> <a href="mailto:info@ctrlpi.com">info@ctrlpi.com</a>',
       confirmLabel: 'Close',
       cancel: false

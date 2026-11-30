@@ -7,12 +7,12 @@
     "source": "github"
   },
   "websiteUrl": "https://ctrlpi.com/pico-bay",
-  "version": "0.9.50",
+  "version": "0.9.52",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "pico-bay",
-      "version": "0.9.50",
+      "version": "0.9.52",
       "transport": {
         "type": "stdio"
       },

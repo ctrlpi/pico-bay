@@ -1,7 +1,7 @@
 # Pico Bay
 
 [![Platform: Cross-Platform](https://img.shields.io/badge/platform-Cross--Platform-006400.svg)](#quick-start)
-[![Version 0.9.50](https://img.shields.io/badge/version-0.9.50-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
+[![Version 0.9.52](https://img.shields.io/badge/version-0.9.52-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-blue.svg)](https://nodejs.org/)
 [![Protocol: MCP](https://img.shields.io/badge/protocol-MCP-006400.svg)](#mcp-server)
 [![Tools: 14](https://img.shields.io/badge/tools-14-006400.svg)](#mcp-tools)
@@ -20,6 +20,8 @@ npx pico-bay
 ```
 
 Your browser will open automatically! If it doesn't, head to [http://localhost:7426](http://localhost:7426). On a Raspberry Pi, open `http://PI_HOST_ADDR:7426` from another device on the same network, replacing `PI_HOST_ADDR` with the Pi's IP address or hostname.
+
+From source: `git clone https://github.com/ctrlpi/pico-bay.git`, then `npm start` in the folder.
 
 Port `7426` spells **`PICO`** on a phone keypad, a nod to the T9 years and flip-phone era.
 
@@ -55,37 +57,15 @@ pico-bay includes a dependency-free [Model Context Protocol](https://modelcontex
 
 ### Claude Desktop and Claude Code
 
-In Claude Desktop, open **Plugins** in the sidebar, choose **Add > Add marketplace** and enter `ctrlpi/claude-plugins`. The marketplace appears as `ctrlpi`; install `pico-bay` from it.
+In Claude Desktop, open **Plugins** in the sidebar, choose **Add > Add marketplace** and enter:
+
+```
+ctrlpi/claude-plugins
+```
+
+The marketplace appears as `ctrlpi`; install `pico-bay` from it. The plugin runs pico-bay over stdio, with no web interface until you ask Claude to open it.
 
 In Claude Code, run `/plugin marketplace add ctrlpi/claude-plugins`, then `/plugin install pico-bay@ctrlpi`.
-
-### Streamable HTTP
-
-To use pico-bay on a remote computer or Raspberry Pi, start it there:
-
-```sh
-npx pico-bay
-```
-
-A Raspberry Pi serves MCP on the network by default; on another computer, add `--mcp http --host 0.0.0.0`.
-
-On the desktop, install `pico-bay-remote` from the `ctrlpi/claude-plugins` marketplace, or add [ctrlpi-remote](https://github.com/ctrlpi/ctrlpi-remote) to any MCP client:
-
-```json
-{
-  "mcpServers": {
-    "pico-bay-remote": { "command": "npx", "args": ["-y", "ctrlpi-remote", "pico-bay"] }
-  }
-}
-```
-
-ctrlpi-remote finds pico-bay on your network and claims its key the first time. Nothing else to set.
-
-> **Key, no TLS:** `/mcp` accepts only the claimed key, saved in `~/.ctrlpi/pico-bay-config.json` on the remote machine (delete `mcp.api_key` there to reset). The web interface has no key: disable it with `--ui off`, so nothing answers without the key. Plain HTTP: trusted networks only.
-
-The server supports MCP revision `2026-07-28` and the legacy initialize flow through `2025-03-26`. It uses plain JSON responses rather than SSE because it does not send server-initiated messages.
-
-You can also use it with [mcp-remote](https://github.com/geelen/mcp-remote) from any client that only speaks stdio: `npx -y mcp-remote http://<host>:7426/mcp --allow-http --header "Api-Key:<your-mcp-key>"`. Unlike ctrlpi-remote, it does not find the server or claim its key for you.
 
 ### MCP tools
 
@@ -107,6 +87,40 @@ You can also use it with [mcp-remote](https://github.com/geelen/mcp-remote) from
 | `pico_install` | Check and install MicroPython on a Pico in BOOTSEL mode or a supported ESP32 in DOWNLOAD mode. |
 
 Call `pico_boards_list` first, then pass its `board_id` to board-specific tools. ZIP backup/restore, live console streaming, and **Delete all files** are intentionally not exposed through MCP.
+
+### Install & run on a Raspberry Pi or another machine
+
+Start it there:
+
+```sh
+npx pico-bay
+```
+
+A Raspberry Pi serves MCP on the network by default; on another computer, add `--mcp http --host 0.0.0.0`.
+
+On the desktop, install `ctrlpi-remote` from the `ctrlpi/claude-plugins` marketplace, or add [ctrlpi-remote](https://github.com/ctrlpi/ctrlpi-remote) to any MCP client:
+
+```json
+{
+  "mcpServers": {
+    "pico-bay-remote": { "command": "npx", "args": ["-y", "ctrlpi-remote", "pico-bay"] }
+  }
+}
+```
+
+ctrlpi-remote finds pico-bay on your network and claims its key the first time. Nothing else to set.
+
+To keep it running, use PM2 or a similar process manager.
+
+```sh
+pm2 start npx --name pico-bay -- -y pico-bay && pm2 save
+```
+
+> **Key, no TLS:** `/mcp` accepts only the claimed key, and the first caller to connect with a key of its own claims it, so claim it right after you start the server. The key is saved in `~/.ctrlpi/pico-bay-config.json` on the remote machine (delete `mcp.api_key` there to reset). The web interface has no key: disable it with `--ui off`, so nothing answers without the key. Plain HTTP: trusted networks only.
+
+The server supports MCP revision `2026-07-28` and the legacy initialize flow through `2025-03-26`. It uses plain JSON responses rather than SSE because it does not send server-initiated messages.
+
+You can also use it with [mcp-remote](https://github.com/geelen/mcp-remote) from any client that only speaks stdio: `npx -y mcp-remote http://<host>:7426/mcp --allow-http --header "Api-Key:<your-mcp-key>"`. Unlike ctrlpi-remote, it does not find the server or claim its key for you.
 
 ## Installing the ctrlPi API
 
@@ -136,29 +150,12 @@ Select **Install MicroPython** to download, validate, install, and verify the la
 ## Requirements
 
 - Node.js 20 or newer.
-- MacOS, Linux, Windows, or Raspberry Pi OS.
+- macOS, Windows, Linux or Raspberry Pi OS.
 - A USB-connected Raspberry Pi Pico or ESP32 board running MicroPython or CircuitPython, or a supported board in bootloader mode.
 - Permission to open the board's serial device.
 - On Windows, the .NET Framework v4 C# compiler (`csc.exe`) is required to build the serial helper automatically at startup.
 - For ESP32 on Windows, the appropriate serial driver installed (see [Troubleshooting](#no-board-appears)).
 - For ESP32 resets and download mode on macOS and Linux, Perl or Python 3 (standard library only), which drives the DTR and RTS lines.
-
-## Install
-
-From GitHub:
-
-```bash
-git clone https://github.com/ctrlpi/pico-bay.git
-cd pico-bay
-npm start
-```
-
-Or install the npm package locally:
-
-```bash
-npm install pico-bay
-npx pico-bay
-```
 
 ## Options
 
@@ -308,7 +305,7 @@ This is expected. Raw-REPL access interrupts the program, and pico-bay resets th
 
 ## Tests
 
-Run the dependency-free test suite with:
+Run the test suite with:
 
 ```bash
 npm test

@@ -951,10 +951,10 @@ describe('pure helpers', () => {
     assert.match(html, /class="sun-icon"/);
     assert.match(html, /class="moon-icon"/);
     assert.match(html, /body\.dark-mode/);
-    assert.match(html, /<div id="menu">[\s\S]*?https:\/\/pico-bay\.ctrlpi\.com\/pinout\/pico/);
+    assert.match(html, /<div id="menu">[\s\S]*?https:\/\/pico-bay\.com\/pinout\/pico/);
     // The link becomes the ESP32 pinout while an ESP32 is selected.
     assert.match(html, /pinoutLink\.textContent = espBoard \? 'ESP32 Pinout ↗' : 'Pico Pinout ↗';/);
-    assert.match(html, /pinoutLink\.href = 'https:\/\/pico-bay\.ctrlpi\.com\/pinout\/' \+ \(espBoard \? 'esp32' : 'pico'\);/);
+    assert.match(html, /pinoutLink\.href = 'https:\/\/pico-bay\.com\/pinout\/' \+ \(espBoard \? 'esp32' : 'pico'\);/);
   });
 
   test('serves page.html with enter download mode button on watchdog reset failure', () => {
@@ -2883,7 +2883,7 @@ describe('serial port in use', () => {
       '  104 npm exec pico-bay --mcp-stdio',
       '  105 /Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- /usr/local/bin/npx -y pico-bay --mcp-stdio',
       '  106 node /Users/me/ctrlpi/pico-bay/test/pico-bay.test.js',
-      '  107 node /Users/me/ctrlpi/pi-bay/server.js',
+      '  107 node /Users/me/ctrlpi/pi-bay/pi-bay.js',
       '  108 node pico-bay.js',
     ].join('\n');
     assert.deepEqual(viewer.picoBayPids(list, 108), [101, 102, 103]);
