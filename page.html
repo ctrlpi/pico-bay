@@ -46,7 +46,7 @@
   /* Board pills: blue for MicroPython, orange for CircuitPython, red for install mode
      or a board that failed to identify. */
   #pills { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-  #pills .no-board { font-size: 11px; line-height: 21px; color: #656d76; transform: translateY(1px); }
+  #pills .no-board { display: inline-block; font-size: 11px; line-height: 13px; color: #656d76; text-align: center; align-self: center; }
   .pill {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: 12px; font-weight: 500; color: #24292f;
@@ -68,6 +68,51 @@
                   font-size: 11px; color: #57606a; }
   .pill .readonly { font-size: 9px; color: #8250df; text-transform: uppercase; letter-spacing: .03em; }
   .pill.active .serial { color: #0969da; }
+  /* A ctrlPi agent's pill: a WiFi icon, and an x that removes it from Pico Bay. */
+  .pill.folder { border-color: rgba(26,127,55,0.45); }
+  .pill.folder .pico-icon { color: #1a7f37; }
+  .pill.folder.bad { color: #cf222e; background: #ffebe9; border-color: rgba(207,34,46,0.5); }
+  .pill.folder.bad .pico-icon { color: #cf222e; }
+  .pill .pill-remove { margin: 0 -4px 0 2px; padding: 0 4px; border-radius: 999px; font-size: 13px; line-height: 16px; color: #8c959f; }
+  .pill .pill-remove:hover { color: #cf222e; background: rgba(207,34,46,0.1); }
+  /* A ctrlPi agent: the console shows Run output only (no input, Stop or restart). */
+  #main.agent-mode #conin-wrap, #main.agent-mode #con-stop, #main.agent-mode #con-restart { display: none; }
+  /* Run and its args arrow, joined; a dot on Run while the file has args. */
+  #runwrap { position: relative; display: inline-flex; }
+  #runwrap #run-btn:not([style*="none"]) + #run-args-btn { margin-left: -1px; }
+  #runwrap:has(#run-args-btn:not([style*="none"])) #run-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  #run-args-btn { width: 16px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  #run-btn { position: relative; }
+  #run-btn.has-args::after { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #1a7f37; }
+  #run-args-pop { display: none; position: absolute; top: 34px; right: 0; z-index: 30; width: 240px; padding: 10px; background: #fff;
+                  border: 1px solid #d0d7de; border-radius: 8px; box-shadow: 0 8px 24px rgba(140,149,159,.2); font-size: 12px; color: #57606a; }
+  #run-args-pop.open { display: block; }
+  #run-args-pop input { width: 100%; box-sizing: border-box; height: 28px; margin: 6px 0 8px; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 6px;
+                        font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #fff; color: #1f2328; }
+  #run-args-pop .ra-row { display: flex; gap: 6px; justify-content: flex-end; }
+  body.dark-mode #run-args-pop, html.dark-mode #run-args-pop { background: #161b22; border-color: #30363d; color: #8b949e; }
+  body.dark-mode #run-args-pop input, html.dark-mode #run-args-pop input { background: #0d1117; border-color: #30363d; color: #e6edf3; }
+  #agent-dialog .fd-list button.sel { background: #ddf4ff; }
+  #agent-dialog .fd-list svg { width: 14px; height: 14px; flex: none; color: #1a7f37; }
+  body.dark-mode #agent-dialog .fd-list button.sel, html.dark-mode #agent-dialog .fd-list button.sel { background: #0c2d6b; }
+  #agent-dialog .ad-meta { margin-left: auto; font-size: 11px; color: #8c959f; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #agent-dialog .ad-key { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; }
+  #agent-dialog .ad-key input { flex: 1; height: 28px; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 6px; font: inherit; }
+  #agent-dialog .ad-key[hidden] { display: none; }
+  #agent-dialog .ad-error { color: #cf222e; }
+  /* The Connect a ctrlPi agent dialog. */
+  #agent-dialog { width: min(520px, calc(100vw - 32px)); margin: auto; border: 1px solid #d0d7de; border-radius: 10px;
+                   background: #fff; color: #1f2328; box-shadow: 0 16px 48px rgba(31,35,40,0.25); padding: 20px; }
+  #agent-dialog::backdrop { background: rgba(31,35,40,0.38); }
+  #agent-dialog h2 { font-size: 16px; margin: 0 0 4px; }
+  #agent-dialog .fd-note { font-size: 12px; color: #57606a; margin: 0 0 12px; }
+  #agent-dialog .fd-list { margin-top: 8px; height: 260px; overflow-y: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+  #agent-dialog .fd-list button { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-bottom: 1px solid #eaeef2;
+                                   background: transparent; padding: 7px 10px; font: inherit; font-size: 13px; color: #1f2328; text-align: left; cursor: pointer; }
+  #agent-dialog .fd-list button:hover { background: #f6f8fa; }
+  #agent-dialog .fd-list svg { color: #1a7f37; flex: none; }
+  #agent-dialog .fd-empty { padding: 14px; font-size: 12px; color: #8c959f; }
+  #agent-dialog .fd-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   /* The chip icon. */
   .pill .pico-icon {
     width: 15px; height: 15px; flex: 0 0 auto; color: #656d76;
@@ -126,7 +171,7 @@
   /* Button states. */
   .btn:hover:not(:disabled) { background: #f3f4f6; border-color: rgba(31,35,40,0.3); }
   .btn:active:not(:disabled) { background: #eaeef2; transform: translateY(1px); }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn:disabled, .btn.locked { opacity: 0.45; cursor: not-allowed; }
   /* Square icon-only buttons. */
   .btn.icon { width: 28px; height: 28px; padding: 0; justify-content: center; }
   .btn.icon svg { pointer-events: none; }
@@ -217,6 +262,7 @@
   #main { flex: 1; display: flex; min-height: 0; }
 
   #sidebar {
+    container-type: inline-size;
     flex: 0 0 28%;
     min-width: 180px;
     display: flex;
@@ -242,6 +288,9 @@
   /* The welcome screen's text. */
   .welcome-content { display: none; max-width: 600px; line-height: 1.7; }
   #main.welcome-mode .welcome-content { display: block; }
+  /* The question panel shows only with files: not on the welcome screen, nor while a board is
+     being identified (a scan), busy, failed or in install mode (all bootsel-mode). */
+  #main.bootsel-mode ~ #ask { display: none; }
   #placeholder .welcome-content p { margin: 24px 0; font-size: 15px; font-weight: 400; }
   .welcome-content strong { color: #24292f; }
   .welcome-content .welcome-heading { color: #1f883d; }
@@ -260,6 +309,11 @@
   #filelist { flex: 1; overflow-y: auto; }
   #filelist.dropping { background: #ddf4ff; outline: 2px dashed #54aeff; outline-offset: -6px; }
   /* The drop hint under the file list. */
+  /* Under an agent's read-only hint: Change key, red, centred. */
+  #upload-hint .key-change { display: flex; align-items: center; gap: 6px; margin: 8px auto 2px; padding: 4px 10px; border: 0;
+                             border-radius: 6px; background: transparent; color: #cf222e; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  #upload-hint .key-change:hover { background: #ffebe9; }
+  body.dark-mode #upload-hint .key-change:hover, html.dark-mode #upload-hint .key-change:hover { background: #3c1618; }
   #upload-hint {
     padding: 8px 12px;
     border-top: 1px solid #d0d7de;
@@ -284,13 +338,19 @@
   }
   .file.dir .fname { color: #0969da; }
   .file .fmeta { font-size: 11px; color: #8c959f; margin-left: auto; flex: 0 0 auto;
-                 white-space: nowrap; padding-right: 44px; }
+                 white-space: nowrap; }
+  /* Room for the delete button only while it shows. */
+  .file:hover .fmeta { padding-right: 32px; }
   .file .fmeta span + span::before { content: ' · '; }
+  /* The date shows on hover, and always once the sidebar is dragged wider. */
+  .file .fmeta .fwhen { display: none; }
+  .file:hover .fmeta .fwhen { display: inline; }
+  @container (min-width: 420px) { .file .fmeta .fwhen { display: inline; } }
   .file .twist { flex: 0 0 11px; color: #8c959f; font-size: 8px; line-height: 18px; }
   .file .fdir { font-size: 11px; color: #8c959f; }
 
   /* Row action buttons, shown on hover. */
-  .file .acts { position: absolute; top: 5px; right: 8px; display: none; gap: 2px; }
+  .file .acts { position: absolute; top: 50%; transform: translateY(-50%); right: 8px; display: none; gap: 2px; }
   .file:hover .acts { display: flex; }
   .file .acts button {
     display: flex; align-items: center; justify-content: center;
@@ -428,6 +488,18 @@
   #dirview tr.dir .dname { color: #0969da; }
   #dirview .dmeta { color: #8c959f; font-size: 12px; white-space: nowrap; }
   #dirview .dempty { padding: 24px; text-align: center; color: #8c959f; font-size: 13px; }
+  /* Summary cards above the folder listing. */
+  #dirview .dcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 4px 0 16px; }
+  #dirview .dcard { border: 1px solid #d0d7de; border-radius: 8px; padding: 10px 12px; background: #fff; min-width: 0; }
+  #dirview .dcard .dlabel { font-size: 11px; font-weight: 600; color: #57606a; text-transform: uppercase; letter-spacing: .04em; }
+  #dirview .dcard .dvalue { font-size: 20px; font-weight: 600; color: #1f2328; line-height: 1.3; margin-top: 2px;
+                            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dirview .dcard .dsub { font-size: 12px; color: #8c959f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dirview .dcard.files { border-top: 3px solid #0969da; }
+  #dirview .dcard.size { border-top: 3px solid #1a7f37; }
+  #dirview .dcard.when { border-top: 3px solid #bf8700; }
+  #dirview .dcard.types { border-top: 3px solid #8250df; }
+  #dirview .dcard.types .dvalue { font-size: 15px; }
   #scroll.dropping { background: #ddf4ff; outline: 2px dashed #54aeff; outline-offset: -6px; }
 
   /* Python and JSON highlighting. */
@@ -477,11 +549,11 @@
   /* Console drawer: resize handle, header, output and the input line. */
   #console { flex: 0 0 auto; display: flex; flex-direction: column; border-top: 1px solid #d0d7de;
              background: #f6f8fa; max-height: calc(100% - 100px); min-height: 0; overflow: hidden; }
-  #console.open { flex-basis: var(--console-height, 35%); }
+  #console.open { flex-basis: var(--console-height, 50%); }
   #console:not(.open) { flex-basis: auto !important; }
   /* The console resize handle along its top edge. */
   #console-resize {
-    display: none; flex: 0 0 7px; cursor: row-resize;
+    display: none; flex: 0 0 5px; cursor: row-resize;
     background: #d0d7de; touch-action: none;
   }
   #console.open #console-resize { display: block; }
@@ -502,6 +574,17 @@
   }
   #conout .e { color: #cf222e; }
   #conout .s { color: #6e7781; }
+  /* "Fix this" in the console header after a run that ended in an error, pulsing until used. */
+  #fix-btn { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 10px;
+    border: 0; border-radius: 999px; background: #8250df; color: #fff; font: 600 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    cursor: pointer; animation: fix-pulse 1.4s ease-in-out infinite; }
+  #fix-btn:hover { background: #6639ba; animation: none; }
+  #fix-btn[hidden] { display: none; }
+  @keyframes fix-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(130,80,223,0.55); opacity: 1; }
+    50% { box-shadow: 0 0 0 5px rgba(130,80,223,0); opacity: .75; }
+  }
+  @media (prefers-reduced-motion: reduce) { #fix-btn { animation: none; } }
   /* Console input line. */
   #conin-wrap { flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
                 border-top: 1px solid #eaeef2; padding: 6px 16px; }
@@ -511,6 +594,99 @@
     flex: 1; border: 0; outline: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px; color: #1f2328; background: transparent;
   }
+
+  /* Question panel: full width at the bottom, 65 px (the resize bar and the input line) until
+     dragged or until the first question opens it to half the window. */
+  #ask { position: relative; flex: 0 0 var(--ask-height, 65px); min-height: 65px; max-height: calc(100vh - 140px);
+         display: flex; flex-direction: column; border-top: 1px solid #d0d7de; background: #fff; }
+  /* Its resize bar: grey like the sidebar's (5 px and the panel's 1 px edge), blue on hover. */
+  #ask-resize { flex: 0 0 5px; cursor: row-resize; background: #d0d7de; touch-action: none; }
+  #ask-resize:hover, #ask-resize.dragging { background: #0969da; }
+  #ask-log { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px; font-size: 13px; line-height: 1.5; }
+  #ask-log .q { margin: 12px 0 6px auto; max-width: 78%; width: fit-content; padding: 7px 12px;
+                border-radius: 12px 12px 4px 12px; background: #ddf4ff; border: 1px solid #b6e3ff; color: #0969da; white-space: pre-wrap; word-break: break-word; }
+  #ask-log .qfile { margin: -2px 4px 6px auto; width: fit-content; font-size: 11px; color: #8c959f; }
+  #ask-log .a { margin: 0 0 6px; max-width: 92%; width: fit-content; padding: 8px 12px; border-radius: 12px 12px 12px 4px;
+                background: #f6f8fa; border: 1px solid #eaeef2; word-break: break-word; }
+  #ask-log .a.err { background: #fff1f0; border-color: #ffcecb; color: #cf222e; }
+  #ask-log .a.wait { color: #57606a; font-style: italic; }
+  #ask-log .a.stopped { color: #8c959f; font-style: italic; }
+  #ask-log .a > :last-child { margin-bottom: 0; }
+  #ask-log .a p { margin: 0 0 8px; }
+  #ask-log .a ul, #ask-log .a ol { margin: 0 0 8px; padding-left: 1.6em; }
+  #ask-log .a h1, #ask-log .a h2, #ask-log .a h3 { font-size: 1em; margin: 8px 0 6px; font-weight: 600; }
+  #ask-log .a a { color: #0969da; text-decoration: none; }
+  #ask-log .a code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 90%;
+                     padding: 0.15em 0.35em; background: rgba(175,184,193,0.2); border-radius: 5px; }
+  #ask-log .a pre { font-size: 12px; line-height: 1.45; background: #fff; border: 1px solid #eaeef2; border-radius: 6px;
+                    padding: 10px 12px; overflow-x: auto; margin: 0 0 8px; }
+  #ask-log .a pre code { background: transparent; padding: 0; font-size: inherit; }
+  #ask-log .meta { font-size: 11px; color: #8c959f; margin: 0 0 4px 4px; }
+  #ask-row { flex: 0 0 59px; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+  #ask.has-log #ask-row { border-top: 1px solid #eaeef2; }
+  /* The input box, with the send (or Stop) button inside at its right end. */
+  #ask-box { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 14px;
+             border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa;
+             transition: border-color 0.15s, box-shadow 0.15s, background 0.15s; }
+  #ask-box:hover { border-color: #afb8c1; }
+  #ask-box:focus-within { border-color: #0969da; background: #fff; box-shadow: 0 0 0 3px rgba(9,105,218,0.15); }
+  #ask-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent;
+               font: inherit; font-size: 14px; color: #1f2328; }
+  #ask-input::placeholder { color: #6e7781; }
+  #ask-input:disabled { color: #8c959f; cursor: progress; }
+  #ask-send { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+              border: 0; border-radius: 7px; background: transparent; color: #1f2328; cursor: pointer; }
+  #ask-send:hover { background: rgba(31,35,40,0.08); }
+  #ask-send.empty { color: #8c959f; }
+  #ask-send.stop { color: #1f2328; }
+  #ask-status { font-size: 12px; color: #57606a; white-space: nowrap; }
+  #ask-status:empty { display: none; }
+  /* Clear: a small frameless broom, right of the mode chip. */
+  #ask-clear { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; justify-content: center;
+               background: transparent; border-color: transparent; color: #8c959f; margin-left: -6px; }
+  #ask-clear:hover:not(:disabled) { background: rgba(175,184,193,0.2); border-color: transparent; color: #24292f; }
+  #ask-clear[hidden] { display: none; }
+  /* The mode chip: Review opens a written file in the editor, Auto saves it. */
+  #ask-mode { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
+              border-radius: 999px; border: 1px solid #d0d7de; background: #fff; color: #57606a;
+              font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  #ask-mode:hover { border-color: #afb8c1; color: #24292f; }
+  #ask-mode.auto { background: #fff8c5; border-color: #d4a72c; color: #7d4e00; }
+  #ask-mode.auto:hover { border-color: #bf8700; }
+  #ask-mode svg { flex: none; }
+  /* The account in the top bar: frameless like the theme button, blue once signed in. */
+  #ask-account[hidden] { display: none; }
+  #ask-account.on { color: #0969da; }
+  /* The sign-in card, in place of the input line. */
+  #ask-signin { flex: 0 0 59px; display: flex; align-items: center; gap: 14px; padding: 0 16px;
+                background: linear-gradient(90deg, #ddf4ff, #fbefff); border-top: 1px solid #b6e3ff; }
+  #ask-signin[hidden], #ask-signin-cancel[hidden] { display: none; }
+  #ask.need-signin #ask-row { display: none; }
+  #ask-signin .as-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+  #ask-signin .as-text b { font-size: 14px; color: #1f2328; }
+  #ask-signin .as-text span { font-size: 12px; color: #57606a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ask-google { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 16px 0 12px;
+                border: 1px solid #dadce0; border-radius: 999px; background: #fff; color: #1f1f1f; cursor: pointer;
+                font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(60,64,67,0.15); }
+  #ask-google:hover { box-shadow: 0 1px 3px rgba(60,64,67,0.3); background: #f8faff; }
+  #ask-google:disabled { opacity: 0.6; cursor: progress; }
+  /* A file an answer wrote: a chip that opens it. */
+  #ask-log .afile { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 2px 0; padding: 4px 10px;
+                    border: 1px solid #d0d7de; border-radius: 8px; background: #fff; font: inherit; font-size: 12px;
+                    color: #1f2328; cursor: pointer; }
+  #ask-log .afile:hover { border-color: #0969da; }
+  #ask-log .afile b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600;
+                      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ask-log .afile .ast { font-size: 11px; padding: 0 6px; border-radius: 999px; background: #ddf4ff; color: #0969da; white-space: nowrap; }
+  #ask-log .afile .ast.saved { background: #dafbe1; color: #1a7f37; }
+  #ask-log .afile .ast.failed { background: #ffebe9; color: #cf222e; }
+  /* A follow-up step the panel sent by itself, and the board actions an answer ran. */
+  #ask-log .q.auto { background: transparent; color: #57606a; border: 1px dashed #d0d7de; font-size: 12px; }
+  #ask-log .aacts { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
+  #ask-log .afile.aact { cursor: default; }
+  #ask-log .afile.aact:hover { border-color: #d0d7de; }
+  #ask-log .afile .ast.done { background: #dafbe1; color: #1a7f37; }
+  #ask-log .afile .ast.declined, #ask-log .afile .ast.skipped { background: #eaeef2; color: #57606a; }
 
   /* Toast messages, the hover tooltip, and the busy indicator. */
   #toast {
@@ -623,6 +799,16 @@
     border-color: rgba(248,81,73,0.4);
   }
   body.dark-mode .pill .serial, html.dark-mode .pill .serial { color: #8b949e; }
+  body.dark-mode .pill.folder, html.dark-mode .pill.folder { border-color: rgba(63,185,80,0.45); }
+  body.dark-mode .pill.folder .pico-icon, html.dark-mode .pill.folder .pico-icon { color: #3fb950; }
+  body.dark-mode .pill.folder.bad, html.dark-mode .pill.folder.bad { color: #f85149; background: rgba(248,81,73,0.1); border-color: rgba(248,81,73,0.5); }
+  body.dark-mode .pill.folder.bad .pico-icon, html.dark-mode .pill.folder.bad .pico-icon { color: #f85149; }
+  body.dark-mode #agent-dialog, html.dark-mode #agent-dialog { background: #161b22; color: #e6edf3; border-color: #30363d; }
+  body.dark-mode #agent-dialog .fd-note, html.dark-mode #agent-dialog .fd-note { color: #8b949e; }
+  body.dark-mode #agent-dialog .fd-list, html.dark-mode #agent-dialog .fd-list { border-color: #30363d; }
+  body.dark-mode #agent-dialog .fd-list button, html.dark-mode #agent-dialog .fd-list button { color: #e6edf3; border-bottom-color: #21262d; }
+  body.dark-mode #agent-dialog .fd-list button:hover, html.dark-mode #agent-dialog .fd-list button:hover { background: #21262d; }
+  body.dark-mode #agent-dialog .fd-list svg, html.dark-mode #agent-dialog .fd-list svg { color: #3fb950; }
   body.dark-mode .pill .readonly, html.dark-mode .pill .readonly { color: #d2a8ff; }
   body.dark-mode .pill.active .serial, html.dark-mode .pill.active .serial { color: #58a6ff; }
   body.dark-mode .pill .pico-icon, html.dark-mode .pill .pico-icon { color: #8b949e; }
@@ -948,6 +1134,13 @@
   body.dark-mode #dirview tbody tr:hover, html.dark-mode #dirview tbody tr:hover { background: #161b22; }
   body.dark-mode #dirview .dname, html.dark-mode #dirview .dname { color: #c9d1d9; }
   body.dark-mode #dirview tr.dir .dname, html.dark-mode #dirview tr.dir .dname { color: #58a6ff; }
+  body.dark-mode #dirview .dcard, html.dark-mode #dirview .dcard { background: #161b22; border-color: #30363d; }
+  body.dark-mode #dirview .dcard .dlabel, html.dark-mode #dirview .dcard .dlabel { color: #8b949e; }
+  body.dark-mode #dirview .dcard .dvalue, html.dark-mode #dirview .dcard .dvalue { color: #e6edf3; }
+  body.dark-mode #dirview .dcard.files, html.dark-mode #dirview .dcard.files { border-top-color: #58a6ff; }
+  body.dark-mode #dirview .dcard.size, html.dark-mode #dirview .dcard.size { border-top-color: #3fb950; }
+  body.dark-mode #dirview .dcard.when, html.dark-mode #dirview .dcard.when { border-top-color: #d29922; }
+  body.dark-mode #dirview .dcard.types, html.dark-mode #dirview .dcard.types { border-top-color: #a371f7; }
   body.dark-mode #dirview .dmeta, body.dark-mode #dirview .dempty,
   html.dark-mode #dirview .dmeta, html.dark-mode #dirview .dempty { color: #8b949e; }
   body.dark-mode #scroll.dropping, html.dark-mode #scroll.dropping { background: rgba(56,139,253,0.08); }
@@ -999,6 +1192,49 @@
   html.dark-mode #readme-content table th, html.dark-mode #readme-content table td {
     border-color: #30363d;
   }
+
+  /* Question panel. */
+  body.dark-mode #ask, html.dark-mode #ask { background: #0d1117; border-top-color: #30363d; }
+  body.dark-mode #ask-resize, html.dark-mode #ask-resize { background: #30363d; }
+  body.dark-mode #ask-resize:hover, body.dark-mode #ask-resize.dragging,
+  html.dark-mode #ask-resize:hover, html.dark-mode #ask-resize.dragging { background: #58a6ff; }
+  body.dark-mode #ask.has-log #ask-row, html.dark-mode #ask.has-log #ask-row { border-top-color: #21262d; }
+  body.dark-mode #ask-box, html.dark-mode #ask-box { background: #161b22; border-color: #30363d; }
+  body.dark-mode #ask-box:hover, html.dark-mode #ask-box:hover { border-color: #484f58; }
+  body.dark-mode #ask-box:focus-within, html.dark-mode #ask-box:focus-within { border-color: #58a6ff; background: #0d1117; box-shadow: 0 0 0 3px rgba(56,139,253,0.25); }
+  body.dark-mode #ask-input, html.dark-mode #ask-input { color: #e6edf3; }
+  body.dark-mode #ask-input::placeholder, html.dark-mode #ask-input::placeholder { color: #6e7681; }
+  body.dark-mode #ask-send, html.dark-mode #ask-send, body.dark-mode #ask-send.stop, html.dark-mode #ask-send.stop { color: #e6edf3; }
+  body.dark-mode #ask-send:hover, html.dark-mode #ask-send:hover { background: rgba(255,255,255,0.08); }
+  body.dark-mode #ask-send.empty, html.dark-mode #ask-send.empty { color: #6e7681; }
+  body.dark-mode #ask-account.on, html.dark-mode #ask-account.on { color: #58a6ff; }
+  body.dark-mode #ask-status, html.dark-mode #ask-status { color: #8b949e; }
+  body.dark-mode #ask-clear, html.dark-mode #ask-clear { color: #8b949e; }
+  body.dark-mode #ask-signin, html.dark-mode #ask-signin { background: linear-gradient(90deg, #0c2d6b, #2d1b4e); border-top-color: #1f6feb; }
+  body.dark-mode #ask-signin .as-text b, html.dark-mode #ask-signin .as-text b { color: #e6edf3; }
+  body.dark-mode #ask-signin .as-text span, html.dark-mode #ask-signin .as-text span { color: #8b949e; }
+  body.dark-mode #ask-clear:hover:not(:disabled), html.dark-mode #ask-clear:hover:not(:disabled) { background: rgba(110,118,129,0.25); color: #e6edf3; }
+  body.dark-mode #ask-mode, html.dark-mode #ask-mode { background: #0d1117; border-color: #30363d; color: #8b949e; }
+  body.dark-mode #ask-mode:hover, html.dark-mode #ask-mode:hover { color: #e6edf3; border-color: #484f58; }
+  body.dark-mode #ask-mode.auto, html.dark-mode #ask-mode.auto { background: rgba(187,128,9,0.15); border-color: #9e6a03; color: #d29922; }
+  body.dark-mode #ask-log .afile, html.dark-mode #ask-log .afile { background: #0d1117; border-color: #30363d; color: #e6edf3; }
+  body.dark-mode #ask-log .afile:hover, html.dark-mode #ask-log .afile:hover { border-color: #58a6ff; }
+  body.dark-mode #ask-log .afile .ast, html.dark-mode #ask-log .afile .ast { background: rgba(56,139,253,0.15); color: #58a6ff; }
+  body.dark-mode #ask-log .afile .ast.saved, html.dark-mode #ask-log .afile .ast.saved { background: rgba(46,160,67,0.15); color: #3fb950; }
+  body.dark-mode #ask-log .afile .ast.failed, html.dark-mode #ask-log .afile .ast.failed { background: rgba(248,81,73,0.15); color: #f85149; }
+  body.dark-mode #ask-log .q, html.dark-mode #ask-log .q { background: rgba(56,139,253,0.1); border-color: rgba(56,139,253,0.4); color: #79c0ff; }
+  body.dark-mode #ask-log .q.auto, html.dark-mode #ask-log .q.auto { background: transparent; color: #8b949e; border-color: #30363d; }
+  body.dark-mode #ask-log .afile.aact:hover, html.dark-mode #ask-log .afile.aact:hover { border-color: #30363d; }
+  body.dark-mode #ask-log .afile .ast.done, html.dark-mode #ask-log .afile .ast.done { background: rgba(46,160,67,0.15); color: #3fb950; }
+  body.dark-mode #ask-log .afile .ast.declined, html.dark-mode #ask-log .afile .ast.declined,
+  body.dark-mode #ask-log .afile .ast.skipped, html.dark-mode #ask-log .afile .ast.skipped { background: #21262d; color: #8b949e; }
+  body.dark-mode #ask-log .a, html.dark-mode #ask-log .a { background: #161b22; border-color: #30363d; color: #e6edf3; }
+  body.dark-mode #ask-log .a.err, html.dark-mode #ask-log .a.err { background: rgba(248,81,73,0.1); border-color: rgba(248,81,73,0.4); color: #ff7b72; }
+  body.dark-mode #ask-log .a.wait, html.dark-mode #ask-log .a.wait { color: #8b949e; }
+  body.dark-mode #ask-log .a a, html.dark-mode #ask-log .a a { color: #58a6ff; }
+  body.dark-mode #ask-log .a code, html.dark-mode #ask-log .a code { background: rgba(110,118,129,0.4); color: #e6edf3; }
+  body.dark-mode #ask-log .a pre, html.dark-mode #ask-log .a pre { background: #0d1117; border-color: #30363d; }
+  body.dark-mode #ask-log .a pre code, html.dark-mode #ask-log .a pre code { background: transparent; }
 
   /* Console. */
   body.dark-mode #console, html.dark-mode #console {
@@ -1084,6 +1320,10 @@
     <!-- Moon Icon (shown in Dark mode) -->
     <svg class="moon-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 9.6A5.75 5.75 0 1 1 6.4 2.5a4.6 4.6 0 0 0 7.1 7.1Z"/></svg>
   </button>
+  <!-- The assistant's account: Sign in with Google when signed out, sign out when signed in. -->
+  <button id="ask-account" class="theme-toggle-btn" type="button" title="Sign in with Google" aria-label="Sign in with Google">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 14c.6-2.6 2.75-4.25 5.25-4.25s4.65 1.65 5.25 4.25"/></svg>
+  </button>
   <!-- "More actions": file, board, install and app items; items that need a writable
        board carry the requires-write class. -->
   <span id="menuwrap">
@@ -1091,18 +1331,21 @@
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="3" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.1" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.1" fill="currentColor" stroke="none"/></svg>
     </button>
     <div id="menu">
+      <!-- A ctrlPi agent on the network (Pi, Pico W, ESP32): its scripts folder. -->
+      <button id="add-agent-btn" onclick="closeMenu(); openAgentDialog()">Connect a ctrlPi agent</button>
+      <hr id="add-agent-sep">
       <!-- New file and folder. -->
-      <button class="requires-write" onclick="newFile()">New file…</button>
-      <button class="requires-write" onclick="newFolder()">New folder…</button>
+      <button class="requires-write" onclick="newFile()">New file</button>
+      <button class="requires-write no-agent" onclick="newFolder()">New folder</button>
       <hr>
       <!-- Upload, and Install ctrlPi API (enabled on a Pico W / Pico 2 W and any ESP32 running MicroPython). -->
-      <button class="requires-write" onclick="pickUpload()">Upload files…</button>
-      <button class="requires-write" onclick="pickUploadFolder()">Upload folder…</button>
-      <button class="requires-write" id="ctrlpi-install-btn" style="color: #0969da; display: none;" onclick="openCtrlPiDialog()">Install ctrlPi API</button>
+      <button class="requires-write" onclick="pickUpload()">Upload files</button>
+      <button class="requires-write" onclick="pickUploadFolder()">Upload folder</button>
+      <button class="requires-write board-only" id="ctrlpi-install-btn" style="color: #0969da; display: none;" onclick="openCtrlPiDialog()">Install ctrlPi API</button>
       <hr>
       <!-- Backup and restore of the whole filesystem. -->
       <button class="requires-device" onclick="downloadAll()">Download ZIP</button>
-      <button class="requires-write" onclick="pickRestore()">Restore from ZIP</button>
+      <button class="requires-write board-only agent-ok" onclick="pickRestore()">Restore from ZIP</button>
       <hr>
       <!-- Toggles: hide dot files, and HTTP MCP on this server. -->
       <button class="menu-toggle" id="hide-system-files" onclick="toggleSystemFiles()"
@@ -1122,12 +1365,12 @@
       </button>
       <hr>
       <!-- Board control. -->
-      <button class="requires-device" onclick="doInterrupt()">Interrupt (Ctrl-C)</button>
-      <button class="requires-device" onclick="doReset(false)">Soft reset (restart)</button>
-      <button class="requires-device" onclick="doReset(true)">Hard reset (reconnect)</button>
+      <button class="requires-device board-only" onclick="doInterrupt()">Interrupt (Ctrl-C)</button>
+      <button class="requires-device board-only" onclick="doReset(false)">Soft reset (restart)</button>
+      <button class="requires-device board-only" onclick="doReset(true)">Hard reset (reconnect)</button>
       <hr>
       <!-- Destructive actions: wipe the board, install mode, Pi USB power help. -->
-      <button class="danger requires-write" onclick="doClean()">Delete all files…</button>
+      <button class="danger requires-write board-only agent-ok" onclick="doClean()">Delete all files</button>
       <button class="danger requires-device" id="bootloader-btn" onclick="doBootloader()" hidden>Reboot to BOOTSEL</button>
       <button class="danger" id="reset-pi-usb-btn" onclick="showPiUsbPowerHelp()" hidden>Toggle Pi USB Power</button>
       <hr>
@@ -1136,7 +1379,7 @@
       <!-- The pinout of the selected board: setEnabled() makes it the ESP32 one for an ESP32. -->
       <a id="pinout-link" href="https://pico-bay.com/pinout/pico"
         target="_blank" rel="noopener noreferrer">Pico Pinout ↗</a>
-      <button onclick="showAbout()">About Pico Bay…</button>
+      <button onclick="showAbout()">About Pico Bay</button>
     </div>
   </span>
 </div>
@@ -1174,10 +1417,24 @@
       <!-- Open file's path and size, and the unsaved marker. -->
       <span class="filename" id="filename"></span>
       <span id="dirty">unsaved</span>
-      <!-- Run (Python files only). -->
-      <button class="btn icon" id="run-btn" onclick="runFile()" title="Run this file on the board">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"/><path d="M6.5 5.5v5l4-2.5Z" fill="currentColor"/></svg>
+      <!-- Explain (text files): asks the question panel to explain the open file. -->
+      <button class="btn icon" id="explain-btn" onclick="explainFile()" title="Explain this code" aria-label="Explain this code" style="display:none">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.75 8.3 5.2a1 1 0 0 0 .6.6L12.25 7 8.9 8.3a1 1 0 0 0-.6.6L7 12.25 5.7 8.9a1 1 0 0 0-.6-.6L1.75 7 5.1 5.7a1 1 0 0 0 .6-.6Z"/><path d="M12.5 10.5v3.5M10.75 12.25h3.5"/></svg>
       </button>
+      <!-- Run (Python files; any text file on a ctrlPi agent), and ▾ for the file's arguments, which stay on it. -->
+      <span id="runwrap">
+        <button class="btn icon" id="run-btn" onclick="runFile()" title="Run this file on the board">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"/><path d="M6.5 5.5v5l4-2.5Z" fill="currentColor"/></svg>
+        </button>
+        <button class="btn icon" id="run-args-btn" onclick="toggleRunArgs(event)" title="Arguments for this file" aria-label="Arguments for this file" style="display:none">
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
+        </button>
+        <div id="run-args-pop" onclick="event.stopPropagation()">
+          Arguments for <b id="ra-name"></b>: letters and digits, separated by spaces. Run uses them until cleared.
+          <input id="ra-input" placeholder="e.g. 25 fast" autocomplete="off" spellcheck="false">
+          <div class="ra-row"><button class="btn" type="button" id="ra-clear">Clear</button><button class="btn primary" type="button" id="ra-run">Save and run</button></div>
+        </div>
+      </span>
       <!-- Download, Edit, Rename. -->
       <button class="btn icon" id="download-btn" onclick="downloadFile()" title="Download to this computer">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/></svg>
@@ -1250,7 +1507,14 @@
         <span class="chev" id="conchev">▶</span>
         <span class="t">Console</span>
         <span class="sp"></span>
-        <button class="btn del icon" onclick="event.stopPropagation(); doInterrupt()" title="Stop running code (Ctrl-C)" aria-label="Stop running code">
+        <button id="fix-btn" type="button" onclick="event.stopPropagation(); fixRun()" hidden>
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0l1.9 6.1L16 8l-6.1 1.9L8 16l-1.9-6.1L0 8l6.1-1.9z"/></svg>Fix this
+        </button>
+        <!-- Restarts the board's own program (main.py): Pico Bay leaves the board at >>> after a run. -->
+        <button class="btn del icon requires-device board-only" id="con-restart" onclick="event.stopPropagation(); doReset(false)" title="Restart the board's program (soft reset)" aria-label="Restart the board's program">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2v3.5H10"/></svg>
+        </button>
+        <button class="btn del icon" id="con-stop" onclick="event.stopPropagation(); doInterrupt()" title="Stop running code (Ctrl-C)" aria-label="Stop running code">
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>
         </button>
         <button class="btn icon" onclick="event.stopPropagation(); clearConsole()" title="Clear console" aria-label="Clear console">
@@ -1269,6 +1533,41 @@
   </div>
 </div>
 
+<!-- Question panel: full width under everything, drag its top edge to resize. -->
+<div id="ask">
+  <div id="ask-resize" title="Drag to resize"></div>
+  <div id="ask-log" aria-live="polite"></div>
+  <form id="ask-row" autocomplete="off">
+    <!-- The input with its send button inside; while an answer is coming the button is Stop. -->
+    <div id="ask-box">
+      <input id="ask-input" placeholder="What would you like to build?" spellcheck="true" maxlength="2000">
+      <button type="submit" id="ask-send" class="empty" title="Send (Enter)" aria-label="Send">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2.5v5.5a2 2 0 0 1-2 2H3"/><path d="M6 7 3 10l3 3"/></svg>
+      </button>
+    </div>
+    <span id="ask-status"></span>
+    <button type="button" id="ask-mode" class="auto" title="Auto: a file an answer writes is saved right away. Click for Review." aria-label="Mode: Auto">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/></svg>
+      <span>Auto</span>
+    </button>
+    <button class="btn icon" type="button" id="ask-clear" title="Clear questions and answers" aria-label="Clear questions and answers" hidden>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.75 1.25 7.1 8.9"/><path d="m5.65 7.85 2.9 2.15-2.05 4.5H1.25Z"/><path d="m3.05 11.7-.7 1.7M4.65 11.85l-.45 2.3M6.15 12.05l-.25 1.8"/></svg>
+    </button>
+  </form>
+  <!-- Shown instead of the input once the free questions are used and no one is signed in. -->
+  <div id="ask-signin" hidden>
+    <div class="as-text">
+      <b id="ask-signin-title">Free unsigned requests used up.</b>
+      <span id="ask-signin-sub">Sign in with Google for additional free requests.</span>
+    </div>
+    <button type="button" id="ask-google">
+      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      <span>Sign in with Google</span>
+    </button>
+    <button type="button" class="btn" id="ask-signin-cancel" hidden>Cancel</button>
+  </div>
+</div>
+
 <!-- Full-screen README view. -->
 <div id="readme-screen"><article id="readme-content"></article></div>
 
@@ -1279,6 +1578,20 @@
 <!-- Toast messages and the shared hover tooltip. -->
 <div id="toast"></div>
 <div id="hover-tooltip" role="tooltip"></div>
+<!-- "Connect a ctrlPi agent": the shared agents list, a LAN scan, and the key when it is needed. -->
+<dialog id="agent-dialog">
+  <h2>Connect a ctrlPi agent</h2>
+  <p class="fd-note">Its scripts folder opens like a board: edit, save and run its scripts over the network. The list shows the agents other ctrlPi tools know that answer now; Scan the LAN finds more.</p>
+  <div class="fd-list" id="ad-list"></div>
+  <div class="ad-key" id="ad-key-row" hidden><label for="ad-key" id="ad-key-label">API key</label><input id="ad-key" type="password" autocomplete="off"></div>
+  <div class="fd-actions">
+    <button class="btn" type="button" id="ad-scan">Scan the LAN</button>
+    <span style="flex:1"></span>
+    <button class="btn" type="button" id="ad-cancel">Cancel</button>
+    <button class="btn primary" type="button" id="ad-add" disabled>Add</button>
+  </div>
+</dialog>
+
 <!-- Shared confirm / prompt dialog (see showDialog). -->
 <dialog id="app-dialog">
   <form id="dialog-form">
@@ -1660,6 +1973,8 @@
       setServerConnected(true);
       return res;
     } catch (e) {
+      // Stopped on purpose (an AbortController): not a lost server.
+      if (e && e.name === 'AbortError') throw e;
       setServerConnected(false);
       throw new Error('Cannot reach the Pico Bay server. Check that it is still running; reconnecting automatically.');
     }
@@ -1715,6 +2030,135 @@
     return devices.find(function (d) { return d.dev === curDev; }) || null;
   }
 
+  // ── Devices that are not boards: ctrlPi agents ──
+  // They carry a `folder` field ('agent'), so the board-only parts stay off for them.
+  var agentIcon = '<svg class="pico-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.75a8 8 0 0 1 11 0M4.6 9.15a5 5 0 0 1 6.8 0M6.75 11.5a1.9 1.9 0 0 1 2.5 0"/><circle cx="8" cy="13.25" r=".75" fill="currentColor" stroke="none"/></svg>';
+  function isFolderDevice(device) { return !!device && !!device.folder; }
+  function folderDevices() { return serverAgents.map(agentDevice); }
+  // A ctrlPi agent on the network, kept by the server (its key never comes to the page): a
+  // folder-like device with Run and no console input.
+  var serverAgents = [];
+  function agentDevice(a) {
+    return { dev: a.dev, label: a.label, folder: 'agent', path: '', ok: true, readOnly: !!a.readOnly, write: a.write || '',
+             capabilities: { console: false, run: true }, serial: '', firmwareLabel: 'ctrlPi agent' + (a.platform ? ' on ' + a.platform : ''), agent: a };
+  }
+  function isAgentDevice(d) { return !!d && d.folder === 'agent'; }
+
+  // Agents that did not answer their last check: a red pill, which a click checks again.
+  var agentOffline = {};
+  var agentsChecked = false;
+  async function checkAgent(dev) {
+    var error = '';
+    try {
+      var res = await serverFetch('/api/agents/check?dev=' + encodeURIComponent(dev));
+      if (!res.ok) error = ((await res.json().catch(function () { return {}; })).error) || 'The agent does not answer.';
+    } catch (e) { error = e.message; }
+    if (error) agentOffline[dev] = true; else delete agentOffline[dev];
+    return error;
+  }
+  // Every added agent, once the page has loaded, so the ones that are offline show red at once.
+  async function checkAllAgents() {
+    await Promise.all(folderDevices().map(function (d) { return checkAgent(d.dev); }));
+    renderPills();
+  }
+
+  // "Connect a ctrlPi agent": pick one from the shared list (or a LAN scan); it is added once its
+  // key works, the dialog asking for the key when the list has none or it is refused.
+  var agentDialog = document.getElementById('agent-dialog');
+  var adList = document.getElementById('ad-list');
+  var adKeyRow = document.getElementById('ad-key-row');
+  var adKey = document.getElementById('ad-key');
+  var adKeyLabel = document.getElementById('ad-key-label');
+  var adAdd = document.getElementById('ad-add');
+  var adChoices = [];
+  var adPick = null;
+  function renderAgentChoices(note) {
+    adList.innerHTML = adChoices.length ? adChoices.map(function (a, i) {
+      return '<button type="button" data-i="' + i + '"' + (adPick === a ? ' class="sel"' : '') + '>' + agentIcon + esc(a.name) +
+        '<span class="ad-meta">' + esc(a.ip + ':' + a.port) + (a.added ? ' · added' : a.key ? '' : ' · key needed') + '</span></button>';
+    }).join('') : '<div class="fd-empty">' + esc(note || 'None of the known agents answer right now. Scan the LAN to find more.') + '</div>';
+    adAdd.disabled = !adPick;
+  }
+  async function loadAgentChoices(scan) {
+    adList.innerHTML = '<div class="fd-empty">' + (scan ? 'Scanning the LAN for ctrlPi agents…' : 'Checking the known agents…') + '</div>';
+    try {
+      var res = await serverFetch('/api/agents' + (scan ? '?scan=1' : ''));
+      var data = await res.json();
+      adChoices = data.agents || [];
+      renderAgentChoices(scan ? 'No ctrlPi agents answered on this network.' : '');
+    } catch (e) { adChoices = []; renderAgentChoices('Could not list the agents: ' + e.message); }
+  }
+  function openAgentDialog() {
+    adPick = null;
+    adKey.value = '';
+    adKeyRow.hidden = true;
+    agentDialog.showModal();
+    loadAgentChoices(false);
+  }
+  adList.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-i]');
+    if (!b) return;
+    adPick = adChoices[Number(b.dataset.i)];
+    adKey.value = '';
+    adKeyLabel.textContent = 'API key';
+    adKeyLabel.classList.remove('ad-error');
+    adKeyRow.hidden = adPick.key;
+    renderAgentChoices();
+    if (!adKeyRow.hidden) adKey.focus();
+  });
+  document.getElementById('ad-scan').addEventListener('click', function () { loadAgentChoices(true); });
+  document.getElementById('ad-cancel').addEventListener('click', function () { agentDialog.close(); });
+  adKey.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); adAdd.click(); } });
+  adAdd.addEventListener('click', async function () {
+    if (!adPick) return;
+    adAdd.disabled = true;
+    try {
+      var res = await serverFetch('/api/agents/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip: adPick.ip, port: adPick.port, key: adKey.value.trim() || undefined }) });
+      var data = await res.json();
+      if (res.status === 401 && data.code === 'key_needed') {
+        adKeyRow.hidden = false;
+        adKeyLabel.textContent = data.error || 'API key';
+        adKeyLabel.classList.add('ad-error');
+        adKey.select();
+        adKey.focus();
+        return;
+      }
+      if (!res.ok || data.error) throw new Error(data.error || 'The agent could not be added.');
+      agentDialog.close();
+      serverAgents = serverAgents.filter(function (a) { return a.dev !== data.dev; }).concat([data]);
+      devices = devices.filter(function (d) { return d.dev !== data.dev; }).concat([agentDevice(data)]);
+      renderPills();
+      selectDev(data.dev);
+    } catch (e) { toast(e.message, true); }
+    finally { adAdd.disabled = !adPick; }
+  });
+
+  // Removes an agent from Pico Bay (the agent itself is untouched).
+  async function removeFolderDevice(dev) {
+    if (curDev === dev && hasUnsavedChanges() && !await confirmDialog('Your unsaved edits will be lost.', {
+      title: 'Discard changes?', confirmLabel: 'Discard', danger: true
+    })) return;
+    try {
+      await serverFetch('/api/agents/remove?dev=' + encodeURIComponent(dev), { method: 'POST' });
+      serverAgents = serverAgents.filter(function (a) { return a.dev !== dev; });
+    } catch (e) { toast('Could not remove the agent: ' + e.message, true); return; }
+    devices = devices.filter(function (d) { return d.dev !== dev; });
+    if (curDev === dev) {
+      editing = false;
+      curDev = null;
+      mainEl.classList.remove('folder-mode', 'agent-mode');
+      // The next one available: a running board, a board in install mode, another agent, then
+      // any board (busy or failed); the welcome screen only when nothing is left.
+      var boards = devices.filter(function (d) { return !d.folder; });
+      var next = boards.find(function (d) { return d.ok && !d.bootMode; }) || boards.find(function (d) { return d.bootMode; }) ||
+        devices.find(function (d) { return d.folder && !agentOffline[d.dev]; }) || boards[0];
+      if (next) { renderPills(); if (await selectDev(next.dev) !== false) return; }
+      showWelcome(true);
+    }
+    renderPills();
+  }
+
   // What the selected board allows: writing, console input, running files.
   function canWrite() {
     var device = currentDevice();
@@ -1735,7 +2179,9 @@
   function requireWriteAccess() {
     if (canWrite()) return true;
     var device = currentDevice();
-    toast(device && device.readOnly
+    toast(isAgentDevice(device) && device.write === 'default_key' ? 'Change the agent\'s API key from the default to edit its scripts'
+      : isAgentDevice(device) && device.write === 'locked' ? 'Scripts are locked on the agent (scripts/write.lock)'
+      : device && device.readOnly
       ? (device.firmwareLabel || 'This device') + ' is currently read-only'
       : 'No writable device is selected', true);
     return false;
@@ -1750,13 +2196,23 @@
 
   // One pill per device, coloured by firmware; install-mode devices are red.
   function renderPills() {
-    if (!devices.length) {
-      pillsEl.innerHTML = '<span class="no-board">no board connected</span>';
+    var boards = devices.filter(function (d) { return !d.folder; });
+    var folderPills = devices.filter(function (d) { return d.folder; }).map(function (d) {
+      var title = 'ctrlPi agent ' + d.label + ' at ' + d.agent.ip + ':' + d.agent.port +
+        (d.agent.platform ? ', ' + d.agent.platform : '') + ': its scripts folder' +
+        (agentOffline[d.dev] ? '. Not answering: click to try again' : '');
+      return '<button class="pill folder' + (d.folder === 'agent' ? ' agent' : '') + (d.dev === curDev ? ' active' : '') +
+        (agentOffline[d.dev] ? ' bad' : '') + '" data-dev="' + esc(d.dev) + '" title="' +
+        esc(title) + '">' + agentIcon + esc(d.label) +
+        '<span class="pill-remove" data-remove-folder="' + esc(d.dev) + '" title="Remove from Pico Bay" role="button" aria-label="Remove ' + esc(d.label) + '">×</span></button>';
+    }).join('');
+    if (!boards.length) {
+      pillsEl.innerHTML = '<span class="no-board">No boards<br>plugged in</span>' + folderPills;
       return;
     }
     // A small chip icon shared by every pill.
     var picoIcon = '<svg class="pico-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="8" height="8" rx="1.5"/><circle cx="6.25" cy="6.25" r=".6" fill="currentColor" stroke="none"/><path d="M6 12v2M10 12v2M4 6H2M4 10H2M14 6h-2M14 10h-2"/></svg>';
-    pillsEl.innerHTML = devices.map(function (d) {
+    pillsEl.innerHTML = boards.map(function (d) {
       // The pill's tooltip: model, firmware, serial and read-only state, or the error.
       var details = d.bootMode
         ? d.bootloader === 'esp-rom' ? d.machine + ' · ROM download mode · ' + d.dev
@@ -1774,7 +2230,7 @@
         picoIcon + esc(d.label) +
         (d.bootMode ? '<span class="serial">' + (d.bootloader === 'esp-rom' ? 'DOWNLOAD' : 'BOOTSEL') + '</span>' : '<span class="serial">' + (d.probing ? 'Scanning…' : d.busy ? 'BUSY' : esc(d.serial)) + '</span>') +
         (d.readOnly && !d.bootMode ? '<span class="readonly">RO</span>' : '') + '</button>';
-    }).join('');
+    }).join('') + folderPills;
   }
 
   // Spins the Scan button while a scan runs; the welcome screen's Rescan shows only once
@@ -1809,7 +2265,9 @@
       // Re-render the pills only when the set of devices changed.
       var before = devices.map(function (d) { return d.dev; }).join(',');
       var previousDevice = currentDevice();
-      devices = data.devices;
+      serverAgents = data.agents || [];
+      devices = data.devices.concat(folderDevices());
+      if (!agentsChecked) { agentsChecked = true; checkAllAgents(); }
       setScanning(devices.some(function (d) { return d.probing; }));
       var selectedDevice = currentDevice();
       setMountWarning(selectedDevice ? selectedDevice.mountCommand : null);
@@ -1841,9 +2299,10 @@
            (selectedDevice.bootMode && JSON.stringify(previousDevice.bootDetails) !== JSON.stringify(selectedDevice.bootDetails)))) {
         await selectDev(selectedDevice.dev);
       }
-      if (!devices.length) showWelcome();
-      // With nothing selected, pick a running board, else a device in install mode.
-      var firstUsable = devices.find(function (d) { return d.ok && !d.bootMode; }) || devices.find(function (d) { return d.bootMode; }) || devices[0];
+      var boards = devices.filter(function (d) { return !d.folder; });
+      if (!boards.length && !isFolderDevice(currentDevice())) showWelcome();
+      // With nothing selected, pick a running board, else a device in install mode (never an agent).
+      var firstUsable = boards.find(function (d) { return d.ok && !d.bootMode; }) || boards.find(function (d) { return d.bootMode; }) || boards[0];
       if (!welcomeSelected && !curDev && firstUsable) selectDev(firstUsable.dev);
       else renderPills();
     } catch (e) {
@@ -1886,6 +2345,7 @@
     if (userRequested) {
       welcomeSelected = true;
       curDev = null;
+      mainEl.classList.remove('folder-mode');
       setMountWarning(null);
       storageEl.textContent = '';
       storageEl.classList.remove('visible');
@@ -1923,6 +2383,16 @@
       bootloaderButton.textContent = device.bootloaderMode === 'download'
         ? 'Enter download mode…' : 'Reboot to BOOTSEL';
     }
+    // An agent is no board: its board-only menu items are off (Restore and Delete all stay on, .agent-ok).
+    var folderSelected = isFolderDevice(device);
+    // A ctrlPi agent: its one flat folder takes ZIP restore and Delete all, but no subfolder.
+    var agentSelected = isAgentDevice(device);
+    document.querySelectorAll('.board-only').forEach(function (el) {
+      if (folderSelected && !(agentSelected && el.classList.contains('agent-ok'))) el.disabled = true;
+    });
+    document.querySelectorAll('.no-agent').forEach(function (el) { if (agentSelected) el.disabled = true; });
+    var newFolderBtn = document.getElementById('new-folder-btn');
+    if (newFolderBtn && agentSelected) newFolderBtn.disabled = true;
     conIn.disabled = !on || !canUseConsole();
     conIn.placeholder = canUseConsole() ? 'Run a Python line on the board…' : 'Console input unavailable';
 
@@ -1940,7 +2410,7 @@
       var ctrlPiUnofficial = ctrlPiKind === 'esp32' && /esp32-?[a-z]\d/.test(machine) && !/esp32-?(?:s3|c3|c6)/.test(machine);
       ctrlPiBtn.dataset.kind = ctrlPiKind;
       ctrlPiBtn.dataset.unofficial = ctrlPiUnofficial ? '1' : '';
-      ctrlPiBtn.style.display = on ? 'block' : 'none';
+      ctrlPiBtn.style.display = on && !folderSelected ? 'block' : 'none';
       if (!ctrlPiKind) ctrlPiBtn.disabled = true;
       ctrlPiBtn.title = ctrlPiUnofficial ? 'This chip is not officially supported by the ctrlPi API'
         : ctrlPiKind ? '' : circuitPython ? 'The ctrlPi API needs MicroPython'
@@ -1962,10 +2432,21 @@
     if (hasUnsavedChanges() && !await confirmDialog('Your unsaved edits will be lost.', {
       title: 'Discard changes?', confirmLabel: 'Discard', danger: true
     })) return;
+    var nextDevice = devices.find(function (d) { return d.dev === dev; }) || null;
+    // An agent opens only once it answers; else its pill turns red and the open device stays.
+    if (isAgentDevice(nextDevice)) {
+      var offline = await checkAgent(dev);
+      if (offline) { renderPills(); toast(nextDevice.label + ': ' + offline, true); return false; }
+    }
     welcomeSelected = false;
     exitReadme();
+    switchConsole(curDev, dev);
     curDev = dev;
     var selectedDevice = currentDevice();
+    switchAsk();
+    setConRunning(true);
+    mainEl.classList.toggle('folder-mode', isFolderDevice(selectedDevice));
+    mainEl.classList.toggle('agent-mode', isAgentDevice(selectedDevice));
     setMountWarning(selectedDevice ? selectedDevice.mountCommand : null);
     loadedSystemFiles = false;
     editing = false;
@@ -2093,16 +2574,19 @@
     setEnabled(true);
     resetView();
     phTitle.textContent = 'Select a file';
-    phSub.textContent = canWrite()
-      ? 'Files on this board are listed on the left'
+    phSub.textContent = isAgentDevice(selectedDevice) ? 'The agent\'s scripts are listed on the left'
+      : canWrite() ? 'Files on this board are listed on the left'
       : 'CircuitPython support is currently read-only';
-    openConsoleStream();
+    if (isFolderDevice(selectedDevice)) closeConsoleStream();
+    else openConsoleStream();
     await loadFiles();
     if (curDev === dev) await selectStartEntry();
   }
 
   // Clicking a pill selects that device.
   pillsEl.addEventListener('click', function (e) {
+    var remove = e.target.closest('[data-remove-folder]');
+    if (remove) { e.stopPropagation(); removeFolderDevice(remove.dataset.removeFolder); return; }
     var b = e.target.closest('.pill');
     if (b) selectDev(b.dataset.dev);
   });
@@ -2421,6 +2905,8 @@
       var data = await api('/api/files' + (includeSystemFiles ? '?system=1' : ''), {}, requestedDev);
       if (requestedDev !== curDev) return;
       allFiles = data.files;
+      var listed = currentDevice();
+      if (isAgentDevice(listed) && typeof data.write === 'string') { listed.readOnly = !!data.write && data.write !== 'enabled'; listed.write = data.write; }
       loadedSystemFiles = loadedSystemFiles || includeSystemFiles;
       renderStorage(data.stats);
       renderList();
@@ -2502,7 +2988,7 @@
     dirtyEl.classList.remove('on');
     document.title = 'Pico Bay - ' + (p ? p.split('/').pop() : '/');
     // Only rename and delete, on a writable board, and never for the root.
-    ['run-btn', 'download-btn', 'edit-btn', 'movewrap', 'format-json-btn', 'save-btn', 'cancel-btn'].forEach(function (id) {
+    ['explain-btn', 'run-btn', 'run-args-btn', 'download-btn', 'edit-btn', 'movewrap', 'format-json-btn', 'save-btn', 'cancel-btn'].forEach(function (id) {
       document.getElementById(id).style.display = 'none';
     });
     var folderActions = p && canWrite() ? 'inline-flex' : 'none';
@@ -2510,6 +2996,7 @@
     document.getElementById('del-btn').style.display = folderActions;
     document.getElementById('rename-btn').title = 'Rename this folder';
     document.getElementById('del-btn').title = 'Delete this folder';
+    ['edit-btn', 'rename-btn', 'del-btn'].forEach(function (id) { document.getElementById(id).classList.remove('locked'); });
     codeEl.style.display = 'none';
     mdEl.style.display = 'none';
     binEl.style.display = 'none';
@@ -2526,7 +3013,7 @@
       : '<b>/</b>';
     var rows = shownFiles().filter(function (f) { return parentDir(f.path) === curDir; })
       .sort(function (a, b) { return Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name); });
-    dirviewEl.innerHTML = rows.length
+    dirviewEl.innerHTML = folderSummary() + (rows.length
       ? '<table><thead><tr><th>Name</th><th>Size</th><th>Modified</th></tr></thead><tbody>' +
         rows.map(function (f) {
           return '<tr class="' + (f.isDir ? 'dir' : '') + '" data-path="' + esc(f.path) + '" data-dir="' + (f.isDir ? '1' : '') + '">' +
@@ -2534,7 +3021,39 @@
             '<td class="dmeta">' + (f.isDir ? '' : humanSize(f.size)) + '</td>' +
             '<td class="dmeta">' + (f.isDir ? '' : esc(whenText(f.mtime))) + '</td></tr>';
         }).join('') + '</tbody></table>'
-      : '<div class="dempty">This folder is empty</div>';
+      : '<div class="dempty">This folder is empty</div>');
+  }
+
+  // Cards for everything inside the selected folder (all levels): files and folders,
+  // total size and the largest file, the last change, and the most common file types.
+  function folderSummary() {
+    var prefix = curDir ? curDir + '/' : '';
+    var inside = shownFiles().filter(function (f) { return f.path.indexOf(prefix) === 0 && f.path !== curDir; });
+    var files = inside.filter(function (f) { return !f.isDir; });
+    if (!files.length) return '';
+    var folders = inside.length - files.length;
+    var total = 0, largest = files[0], newest = null, types = {};
+    files.forEach(function (f) {
+      total += f.size || 0;
+      if ((f.size || 0) > (largest.size || 0)) largest = f;
+      if (whenText(f.mtime) !== '-' && (!newest || f.mtime > newest.mtime)) newest = f;
+      var ext = (/\.([^./]+)$/.exec(f.name) || [])[1];
+      ext = ext ? '.' + ext.toLowerCase() : 'no extension';
+      types[ext] = (types[ext] || 0) + 1;
+    });
+    var top = Object.keys(types).sort(function (a, b) { return types[b] - types[a] || a.localeCompare(b); });
+    function card(kind, label, value, sub, title) {
+      return '<div class="dcard ' + kind + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="dlabel">' + label +
+        '</div><div class="dvalue">' + esc(value) + '</div><div class="dsub">' + esc(sub) + '</div></div>';
+    }
+    return '<div class="dcards">' +
+      card('files', 'Files', String(files.length), folders ? folders + (folders === 1 ? ' folder' : ' folders') : 'no folders') +
+      card('size', 'Total size', humanSize(total), 'largest ' + largest.name + ' (' + humanSize(largest.size || 0) + ')', largest.path) +
+      card('when', 'Last changed', newest ? whenText(newest.mtime) : '-', newest ? newest.name : 'no dates on this board', newest ? newest.path : '') +
+      card('types', 'Types', top.slice(0, 3).map(function (t) { return t + ' ' + types[t]; }).join(' · '),
+        top.length > 3 ? '+' + (top.length - 3) + ' more' : top.length === 1 ? '1 type' : top.length + ' types',
+        top.map(function (t) { return t + ' ' + types[t]; }).join(', ')) +
+      '</div>';
   }
 
   // A row in the folder listing opens that file or selects that folder.
@@ -2571,7 +3090,14 @@
     var q = searchEl.value.trim().toLowerCase();
     // Which rows show: hidden (dot) files only when asked for; a search lists matching
     // files flat, otherwise folders fold.
-    var uploadHint = canWrite() ? 'Drop files here to upload' : 'CircuitPython - READ-ONLY';
+    var hintDevice = currentDevice();
+    var uploadHint = canWrite() ? 'Drop files here to upload'
+      : isAgentDevice(hintDevice) && hintDevice.write === 'default_key' ? 'Read-only: the agent still uses the default API key' +
+        '<button type="button" class="key-change" onclick="changeAgentKey()">' +
+        '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="11" r="2.75"/><path d="M7 9l6.5-6.5M11 4.5l1.75 1.75M9.5 6l1.25 1.25"/></svg>' +
+        'Change key</button>'
+      : isAgentDevice(hintDevice) && hintDevice.write === 'locked' ? 'Read-only: scripts/write.lock is on the agent'
+      : 'CircuitPython - READ-ONLY';
     var rows = shownFiles();
     if (curDir !== null && !curFile) renderFolderView();
     if (q) rows = rows.filter(function (f) { return !f.isDir && f.path.toLowerCase().indexOf(q) !== -1; });
@@ -2588,7 +3114,7 @@
       var depth = q ? 0 : f.path.split('/').length - 1;
       var meta = f.isDir
         ? ''
-        : '<span class="fmeta"><span>' + humanSize(f.size) + '</span><span>' + esc(whenText(f.mtime)) + '</span></span>';
+        : '<span class="fmeta"><span>' + humanSize(f.size) + '</span><span class="fwhen">' + esc(whenText(f.mtime)) + '</span></span>';
       var twist = f.isDir ? '<span class="twist">' + (collapsed[f.path] ? '▶' : '▼') + '</span>' : '';
       var subdir = q && f.dir ? ' <span class="fdir">' + esc(f.dir) + '/</span>' : '';
       var acts = '<span class="acts">' +
@@ -2687,14 +3213,31 @@
 
     var isPy = /\.py$/i.test(f.path);
     var writable = canWrite();
-    document.getElementById('run-btn').style.display = canRunFiles() && isPy && !f.binary ? 'inline-flex' : 'none';
+    var explainBtn = document.getElementById('explain-btn');
+    explainBtn.style.display = !f.binary && typeof f.text === 'string' ? 'inline-flex' : 'none';
+    explainBtn.title = explainBtn.ariaLabel = explainLine(f.path);
+    var agentRun = isAgentDevice(currentDevice());
+    document.getElementById('run-btn').style.display = canRunFiles() && (isPy || agentRun) && !f.binary ? 'inline-flex' : 'none';
+    document.getElementById('run-args-btn').style.display = canRunFiles() && (isPy || agentRun) && !f.binary ? 'inline-flex' : 'none';
+    showRunArgs();
     document.getElementById('download-btn').style.display = 'inline-flex';
-    document.getElementById('edit-btn').style.display = writable && !f.binary ? 'inline-flex' : 'none';
-    document.getElementById('rename-btn').style.display = writable ? 'inline-flex' : 'none';
-    document.getElementById('movewrap').style.display = writable ? 'inline-flex' : 'none';
-    document.getElementById('del-btn').style.display = writable ? 'inline-flex' : 'none';
+    // A ctrlPi agent that refuses writes (default key, write.lock) still shows Edit, Rename and
+    // Delete, greyed, with the reason; a click says it again. An agent has no folders to move to.
+    var lockedAgent = agentRun && !writable && !!currentDevice().write;
+    var lockedWhy = !lockedAgent ? '' : currentDevice().write === 'default_key'
+      ? 'Change the agent\'s API key from the default to edit its scripts' : 'Scripts are locked on the agent (scripts/write.lock)';
+    document.getElementById('edit-btn').style.display = (writable || lockedAgent) && !f.binary ? 'inline-flex' : 'none';
+    document.getElementById('rename-btn').style.display = writable || lockedAgent ? 'inline-flex' : 'none';
+    document.getElementById('movewrap').style.display = writable && !agentRun ? 'inline-flex' : 'none';
+    document.getElementById('del-btn').style.display = writable || lockedAgent ? 'inline-flex' : 'none';
     document.getElementById('rename-btn').title = 'Rename this file';
+    document.getElementById('edit-btn').title = 'Edit this file';
     document.getElementById('del-btn').title = 'Delete this file';
+    ['edit-btn', 'rename-btn', 'del-btn'].forEach(function (id) {
+      var b = document.getElementById(id);
+      b.classList.toggle('locked', lockedAgent);
+      if (lockedAgent) b.title = lockedWhy;
+    });
     document.getElementById('format-json-btn').style.display = 'none';
     document.getElementById('save-btn').style.display = 'none';
     document.getElementById('cancel-btn').style.display = 'none';
@@ -2950,7 +3493,10 @@
     editorEl.style.display = 'block';
     // The editor fills the pane; only Save, Cancel (and Format for JSON) stay visible.
     editorEl.style.height = Math.max(scrollEl.clientHeight - 4, 300) + 'px';
+    document.getElementById('explain-btn').style.display = 'none';
     document.getElementById('run-btn').style.display = 'none';
+    document.getElementById('run-args-btn').style.display = 'none';
+    closeRunArgs();
     document.getElementById('download-btn').style.display = 'none';
     document.getElementById('edit-btn').style.display = 'none';
     document.getElementById('rename-btn').style.display = 'none';
@@ -3096,13 +3642,13 @@
     var curDir = curFile.path.indexOf('/') !== -1 ? curFile.path.slice(0, curFile.path.lastIndexOf('/')) : '';
     var dirs = allFiles.filter(function (f) { return f.isDir; });
     var html = '';
-    // The root, every folder (the current one ticked), and "New folder…".
+    // The root, every folder (the current one ticked), and "New folder".
     html += '<button data-target-dir="">' + (curDir === '' ? '✓ ' : '') + '/ (root)</button>';
     dirs.forEach(function (d) {
       var isCurrent = curDir === d.path;
       html += '<button data-target-dir="' + esc(d.path) + '">' + (isCurrent ? '✓ ' : '') + '📁 ' + esc(d.path) + '/</button>';
     });
-    html += '<hr><button data-target-dir="__new__">+ New folder…</button>';
+    html += '<hr><button data-target-dir="__new__">+ New folder</button>';
     moveMenuEl.innerHTML = html;
   }
 
@@ -3443,6 +3989,8 @@
   // ── Board actions ──
   async function doReset(hard) {
     if (!curDev) return;
+    // The board's program starts again: show its output, as a Run does.
+    openConsole(true);
     try {
       await api('/api/reset' + (hard ? '?hard=1' : ''), { method: 'POST' });
       toast(hard ? 'Hard reset sent' : 'Board reset, program restarted');
@@ -3455,37 +4003,173 @@
   // Ctrl-C.
   async function doInterrupt() {
     if (!curDev) return;
-    try { await api('/api/interrupt', { method: 'POST' }); } catch (e) { toast(e.message, true); }
+    try { await api('/api/interrupt', { method: 'POST' }); setConRunning(false); } catch (e) { toast(e.message, true); }
+  }
+  // The console's Stop is enabled while something may be running: from opening the board, a
+  // Run, a console line, a reset or the board's own program restarting ("soft reboot"), until
+  // a Stop, the end of a run, or the board's idle >>> prompt.
+  function setConRunning(on) { document.getElementById('con-stop').disabled = !on; }
+  function conRunningFrom(type, text) {
+    if (type === 'sys') {
+      if (/^\[(interrupt sent|finished)\]/.test(text)) setConRunning(false);
+      else if (/^(>>> |\[soft reset|\[hard reset)/.test(text)) setConRunning(true);
+    } else if (type === 'out') {
+      if (/soft reboot/.test(text)) setConRunning(true);
+      if (/(^|\n)>>> $/.test(text)) setConRunning(false);
+    }
   }
 
   // Runs the open file and shows its output in the console.
   async function runFile() {
     if (!curFile) return;
     if (!canRunFiles()) { toast('Running files is not available for this device', true); return; }
+    var ranPath = curFile.path;
+    var ranDev = curDev;
+    // A ctrlPi agent has no console stream, so the page writes the lines.
+    var agentRun = isAgentDevice(currentDevice());
+    if (agentRun && !await agentRunOk(currentDevice())) return;
+    var args = runArgsFor(ranPath);
     openConsole(true);
+    hideFixButton();
+    if (agentRun) conWrite('sys', '>>> run ' + ranPath + (args ? ' ' + args : '') + '\n');
     try {
-      var r = await api('/api/run?path=' + encodeURIComponent(curFile.path), { method: 'POST', body: '' });
-      // Output normally arrives through the console stream; add it only if it did not.
-      if (r && r.out && conOut.textContent.indexOf(r.out.trim()) === -1) {
-        conWrite('out', r.out);
-      }
-      if (r && r.err && conOut.textContent.indexOf(r.err.trim()) === -1) {
-        conWrite('err', r.err);
+      var r = await api('/api/run?path=' + encodeURIComponent(ranPath) + (args ? '&args=' + encodeURIComponent(args) : ''), { method: 'POST', body: '' });
+      // Output normally arrives through the console stream; add it only if it did not. A run
+      // that ends after the user moved to another board goes to that board's console.
+      var shown = ranDev === curDev && !agentRun ? conOut.textContent : '';
+      if (r && r.out && shown.indexOf(r.out.trim()) === -1) conWriteTo(ranDev, 'out', r.out);
+      if (r && r.err && shown.indexOf(r.err.trim()) === -1) conWriteTo(ranDev, 'err', r.err);
+      // An error (not a Stop) offers to send the file and its output to the question panel.
+      if (ranDev === curDev && r && r.err && r.err.trim() && !/KeyboardInterrupt/.test(r.err)) {
+        showFixButton(ranPath, (r.out || '') + r.err);
       }
     } catch (e) { toast('Run failed: ' + e.message, true); }
+  }
+
+  // A file's arguments (letters and digits), set with Run's ▾ and kept per device and file in
+  // localStorage (pico-bay-run-args, the 100 most recent): Run uses them until they are cleared.
+  var RUN_ARGS_RE = /^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/;
+  var runArgs = (function () { try { return JSON.parse(localStorage.getItem('pico-bay-run-args')) || {}; } catch (e) { return {}; } })();
+  var runArgsPop = document.getElementById('run-args-pop');
+  var raInput = document.getElementById('ra-input');
+  function runArgsKey(filePath) { return (askBoardKey(currentDevice()) || curDev) + '|' + filePath; }
+  function runArgsFor(filePath) { return runArgs[runArgsKey(filePath)] || ''; }
+  function setRunArgs(filePath, value) {
+    var key = runArgsKey(filePath);
+    delete runArgs[key];
+    if (value) runArgs[key] = value;
+    var keys = Object.keys(runArgs);
+    keys.slice(0, Math.max(0, keys.length - 100)).forEach(function (k) { delete runArgs[k]; });
+    try { localStorage.setItem('pico-bay-run-args', JSON.stringify(runArgs)); } catch (e) { /* kept for this page only */ }
+    showRunArgs();
+  }
+  // The dot on Run and its tooltip.
+  function showRunArgs() {
+    var runBtn = document.getElementById('run-btn');
+    var args = curFile ? runArgsFor(curFile.path) : '';
+    runBtn.classList.toggle('has-args', !!args);
+    runBtn.title = isAgentDevice(currentDevice()) ? 'Run this script on the agent' : 'Run this file on the board';
+    if (args) runBtn.title += ' with: ' + args;
+  }
+  function closeRunArgs() { runArgsPop.classList.remove('open'); }
+  function toggleRunArgs(e) {
+    if (e) e.stopPropagation();
+    if (!curFile || runArgsPop.classList.toggle('open') === false) return;
+    document.getElementById('ra-name').textContent = curFile.path.split('/').pop();
+    raInput.value = runArgsFor(curFile.path);
+    raInput.focus();
+    raInput.select();
+  }
+  document.addEventListener('click', closeRunArgs);
+  document.getElementById('ra-clear').addEventListener('click', function () {
+    if (curFile) setRunArgs(curFile.path, '');
+    raInput.value = '';
+    closeRunArgs();
+  });
+  document.getElementById('ra-run').addEventListener('click', function () {
+    var value = raInput.value.trim().replace(/\s+/g, ' ');
+    if (value && !RUN_ARGS_RE.test(value)) { toast('Arguments are letters and digits, separated by spaces', true); raInput.focus(); return; }
+    if (!curFile) return;
+    setRunArgs(curFile.path, value);
+    closeRunArgs();
+    runFile();
+  });
+  raInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('ra-run').click(); }
+    if (e.key === 'Escape') { e.preventDefault(); closeRunArgs(); }
+  });
+
+  // Change key, for an agent still on the default key (which refuses script writes): the new
+  // key goes to the agent, here and to the shared agents-config.json.
+  async function changeAgentKey() {
+    var device = currentDevice();
+    if (!isAgentDevice(device)) return;
+    var key = await promptDialog('A new API key for ' + device.label + ': 1 to 64 letters, digits or symbols, without spaces. ' +
+      'The other ctrlPi tools read it from agents-config.json; set it anywhere else that has this agent\'s key.', '', {
+      title: 'Change the agent\'s key', confirmLabel: 'Change key'
+    });
+    if (key === null) return;
+    key = key.trim();
+    if (!key) { toast('Type the new key', true); return; }
+    try {
+      var res = await serverFetch('/api/agents/key?dev=' + encodeURIComponent(device.dev), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key }) });
+      var data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || 'The key was not changed.');
+      device.write = data.write || '';
+      device.readOnly = !!data.readOnly;
+      serverAgents = serverAgents.map(function (a) { return a.dev === data.dev ? data : a; });
+      device.agent = data;
+      toast('Key changed: ' + device.label + ' takes script writes now');
+      await loadFiles();
+      if (curFile) showFile();
+      setEnabled(true);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // A Pico or ESP32 agent runs a script inside itself with no time limit: warned once per session.
+  var agentRunWarned = false;
+  async function agentRunOk(device) {
+    if (agentRunWarned || /^Pi\b/.test(device.agent.platform || '')) return true;
+    if (!await confirmDialog('On ' + (device.agent.platform || 'this agent') + ' a script runs inside the agent with no time limit: one that never returns blocks the agent until it is reset.', {
+      title: 'Run on the agent?', confirmLabel: 'Run'
+    })) return false;
+    agentRunWarned = true;
+    return true;
+  }
+
+  // The "Fix this" pill in the console header, for the last run that ended in an error.
+  var fixBtn = document.getElementById('fix-btn');
+  var fixState = null;
+  function showFixButton(filePath, output) {
+    fixState = { path: filePath, output: output };
+    fixBtn.removeAttribute('data-tooltip');
+    fixBtn.title = 'Ask the assistant to fix ' + filePath;
+    fixBtn.hidden = false;
+  }
+  function hideFixButton() { fixState = null; fixBtn.hidden = true; hideHoverTooltip(); }
+  function fixRun() {
+    if (!fixState || askInput.disabled) return;
+    if (!curFile || curFile.path !== fixState.path) { toast('Open ' + fixState.path + ' to fix it', true); return; }
+    askPendingConsole = fixState.output;
+    hideFixButton();
+    askInput.value = 'Fix this error';
+    askForm.requestSubmit();
   }
 
   // Deletes every file on the board, after an explicit confirmation.
   async function doClean() {
     if (!requireWriteAccess()) return;
     closeMenu();
-    if (!await confirmDialog('This deletes every file on the board, including main.py. This cannot be undone.', {
+    var agentClean = isAgentDevice(currentDevice());
+    if (!await confirmDialog(agentClean ? 'This deletes every script in the agent\'s scripts folder. This cannot be undone.'
+      : 'This deletes every file on the board, including main.py. This cannot be undone.', {
       title: 'Delete all files?', confirmLabel: 'Delete all', danger: true, defaultCancel: true
     })) return;
     try {
       var r = await api('/api/clean', { method: 'POST' });
       resetView();
-      toast('Board filesystem cleaned');
+      toast(agentClean ? 'Scripts deleted' : 'Board filesystem cleaned');
       loadFiles();
     } catch (e) { toast('Clean failed: ' + e.message, true); }
   }
@@ -3695,7 +4379,34 @@
     if (!consoleEl.classList.contains('open')) toggleConsole();
     if (scrollToBottom) requestAnimationFrame(scrollConsoleBottom);
   }
-  function clearConsole() { conOut.textContent = ''; consoleControlBuffer = ''; }
+  function clearConsole() { conOut.textContent = ''; consoleControlBuffer = ''; hideFixButton(); }
+
+  // The console is kept per board or folder, like the question panel: switching boards puts the
+  // shown output aside (with its Fix this) and shows the new board's. In memory only.
+  var conLogs = {};
+  function switchConsole(fromDev, toDev) {
+    if (fromDev === toDev) return;
+    if (fromDev) conLogs[fromDev] = { nodes: Array.prototype.slice.call(conOut.childNodes), fix: fixState };
+    conOut.textContent = '';
+    consoleControlBuffer = '';
+    var saved = conLogs[toDev];
+    delete conLogs[toDev];
+    if (saved) saved.nodes.forEach(function (n) { conOut.appendChild(n); });
+    if (saved && saved.fix) showFixButton(saved.fix.path, saved.fix.output); else hideFixButton();
+    conOut.scrollTop = conOut.scrollHeight;
+  }
+  // Writes to a board's console whether or not it is the one shown.
+  function conWriteTo(dev, type, text) {
+    if (dev === curDev) { conWrite(type, text); return; }
+    if (!text) return;
+    var log = conLogs[dev] || (conLogs[dev] = { nodes: [], fix: null });
+    var span = document.createElement('span');
+    if (type === 'err') span.className = 'e';
+    if (type === 'sys') span.className = 's';
+    span.textContent = text;
+    log.nodes.push(span);
+    if (log.nodes.length > 800) log.nodes.splice(0, log.nodes.length - 800);
+  }
 
   // Strips CircuitPython's terminal title and status sequences from console output,
   // keeping an incomplete sequence for the next chunk.
@@ -3737,6 +4448,8 @@
     // CircuitPython writes terminal title and status updates into its output.
     if (type === 'out' && device && device.firmware === 'circuitpython') text = cleanConsoleText(text);
     if (!text) return;
+    conRunningFrom(type, text);
+    if (typeof askRunOut === 'string' && type !== 'sys') askRunOut += text;
     // Errors red, system messages grey, program output plain.
     var span = document.createElement('span');
     if (type === 'err') span.className = 'e';
@@ -3806,6 +4519,709 @@
     consoleResize.addEventListener('pointerup', onUp);
     consoleResize.addEventListener('pointercancel', onUp);
   });
+
+  // ── Question panel ──
+  // Questions go to the Pico Bay server, which asks api.ctrlpi.com. The questions and
+  // answers and the panel height are kept in this browser.
+  var askEl = document.getElementById('ask');
+  var askLog = document.getElementById('ask-log');
+  var askForm = document.getElementById('ask-row');
+  var askInput = document.getElementById('ask-input');
+  var askStatus = document.getElementById('ask-status');
+  var askClear = document.getElementById('ask-clear');
+  var askSend = document.getElementById('ask-send');
+  var askResize = document.getElementById('ask-resize');
+  var ASK_KEY = 'pico-bay-ask';
+  var ASK_MIN = 65;
+  var ASK_BOARDS_MAX = 20;
+  // The questions are kept per board or agent (askBoardKey()): askState.items is the open one's list.
+  var askState = { height: ASK_MIN, mode: 'auto', items: [] };
+  var askBoards = {};     // key: { items, height, used }
+  var askKey = null;      // the key whose list the panel shows
+  try {
+    var savedAsk = JSON.parse(localStorage.getItem(ASK_KEY) || 'null');
+    if (savedAsk) {
+      askState.mode = savedAsk.mode === 'review' ? 'review' : 'auto';
+      Object.keys(savedAsk.boards || {}).forEach(function (k) {
+        var b = savedAsk.boards[k];
+        if (b && Array.isArray(b.items)) askBoards[k] = { items: b.items, height: Number(b.height) || ASK_MIN, used: Number(b.used) || 0 };
+      });
+    }
+  } catch (e) { /* a bad entry starts the panel empty */ }
+  function saveAsk() {
+    if (askKey && askBoards[askKey]) askBoards[askKey].height = askState.height;
+    // The 20 most recently used boards with questions, the last 50 questions each.
+    var boards = {};
+    Object.keys(askBoards).filter(function (k) { return askBoards[k].items.length; })
+      .sort(function (x, y) { return askBoards[y].used - askBoards[x].used; }).slice(0, ASK_BOARDS_MAX)
+      .forEach(function (k) { boards[k] = { items: askBoards[k].items.slice(-50), height: askBoards[k].height, used: askBoards[k].used }; });
+    try { localStorage.setItem(ASK_KEY, JSON.stringify({ mode: askState.mode, boards: boards }, function (key, value) {
+      return key === 'content' ? undefined : value;
+    })); }
+    catch (e) { /* storage full or blocked */ }
+  }
+  // Which history a device has: a board by its unique id (the same on any USB port), a ctrlPi
+  // agent by its serial, else the device id.
+  function askBoardKey(d) {
+    if (!d) return null;
+    if (isAgentDevice(d)) return 'agent:' + (d.agent.serial || d.dev);
+    return d.uid ? 'board:' + d.uid : 'dev:' + d.dev;
+  }
+  // Shows the open board's questions (called on every selectDev). An answer still coming for
+  // another board lands in that board's list.
+  function switchAsk() {
+    var key = askBoardKey(currentDevice());
+    if (!key || key === askKey) return;
+    if (askKey && askBoards[askKey]) askBoards[askKey].height = askState.height;
+    var entry = askBoards[key];
+    if (!entry) entry = askBoards[key] = { items: [], height: ASK_MIN };
+    entry.used = Date.now();
+    askKey = key;
+    askState.items = entry.items;
+    setAskHeight(entry.items.length ? entry.height : ASK_MIN);
+    renderAsk();
+    askPrompt();
+    saveAsk();
+  }
+  function askMaxHeight() { return Math.max(ASK_MIN, window.innerHeight - 140); }
+  function setAskHeight(h) {
+    askState.height = Math.round(Math.max(ASK_MIN, Math.min(h, askMaxHeight())));
+    askEl.style.setProperty('--ask-height', askState.height + 'px');
+  }
+  // One question and its answer (or error, or the waiting line).
+  // A file the answer wrote, as a chip: its path and what happened to it.
+  var ASK_FILE_STATUS = { review: 'opened for review', saved: 'saved', failed: 'not saved', kept: 'not saved: unsaved edits' };
+  function askFileChip(item, index, filePath) {
+    var f = (item.files || []).find(function (x) { return x.path === filePath; });
+    var status = f && f.status ? '<span class="ast ' + esc(f.status) + '"' + (f.error ? ' title="' + esc(f.error) + '"' : '') + '>' +
+      esc(ASK_FILE_STATUS[f.status] || f.status) + '</span>' : '';
+    return '<button type="button" class="afile" data-ask-item="' + index + '" data-ask-file="' + esc(filePath) + '" title="Open ' + esc(filePath) + '">' +
+      '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.75H4.25A1.5 1.5 0 0 0 2.75 3.25v9.5a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V5.5z"/><path d="M9 1.75V5.5h3.75"/></svg>' +
+      '<b>' + esc(filePath) + '</b>' + status + '</button>';
+  }
+  // The answer as Markdown, with each [[file:<path>]] line as a chip.
+  function askAnswerHtml(item, index) {
+    var paths = [];
+    var text = item.a.replace(/\[\[file:([^\]\s]+)\]\]/g, function (m, p) { paths.push(p); return 'PBASKFILE' + (paths.length - 1) + 'X'; });
+    return renderMarkdown(text).replace(/PBASKFILE(\d+)X/g, function (m, n) { return askFileChip(item, index, paths[Number(n)]); });
+  }
+  // A board action the answer asked for, as a chip: what it does and what happened.
+  var ASK_ACTION_VERB = { delete: 'Delete', rename: 'Rename', mkdir: 'New folder', read: 'Read', run: 'Run', install: 'Install' };
+  var ASK_ACTION_STATUS = { done: 'done', declined: 'declined', failed: 'failed', skipped: 'skipped' };
+  function askActionChip(a) {
+    var status = a.status ? '<span class="ast ' + esc(a.status) + '"' + (a.error ? ' title="' + esc(a.error) + '"' : '') + '>' +
+      esc(ASK_ACTION_STATUS[a.status] || a.status) + '</span>' : '';
+    return '<span class="afile aact">' + esc(ASK_ACTION_VERB[a.do] || a.do) + ' <b>' + esc(a.do === 'install' ? 'ctrlPi API' : a.path) + '</b>' +
+      (a.to ? ' to <b>' + esc(a.to) + '</b>' : '') + status + '</span>';
+  }
+  function askItemHtml(item, index) {
+    var out = (item.auto ? '<div class="q auto">' + esc(item.auto) + '</div>' : '<div class="q">' + esc(item.q) + '</div>') +
+      (item.file && !item.auto ? '<div class="qfile">with ' + esc(item.file) + (item.withError ? ' and its error' : '') + '</div>' : '');
+    if (item.stopped) out += '<div class="a stopped">Stopped.</div>';
+    else if (item.error) out += '<div class="a err">' + esc(item.error) + '</div>';
+    else if (item.a == null) out += '<div class="a wait">Thinking…</div>';
+    else out += '<div class="a">' + askAnswerHtml(item, index) + '</div>' +
+      (item.actions && item.actions.length ? '<div class="aacts">' + item.actions.map(askActionChip).join('') + '</div>' : '') +
+      (item.meta ? '<div class="meta">' + esc(item.meta) + '</div>' : '');
+    return out;
+  }
+  // The input's prompt: the first line until there is a question, then a random follow-up
+  // line after each answer (never the same one twice in a row).
+  var ASK_FIRST = 'What would you like to build?';
+  var ASK_NEXT = ['What\'s next?', 'What should we build next?', 'Anything else to add?',
+    'What would you like to change?', 'Got another idea?', 'What can I help with next?',
+    'Want to add a sensor or a button?', 'Anything to fix or improve?', 'What\'s the next step?',
+    'Ready for the next part?'];
+  function askPrompt() {
+    if (!askState.items.length) { askInput.placeholder = ASK_FIRST; return; }
+    var choices = ASK_NEXT.filter(function (line) { return line !== askInput.placeholder; });
+    askInput.placeholder = choices[Math.floor(Math.random() * choices.length)];
+  }
+  function renderAsk() {
+    askLog.innerHTML = askState.items.map(askItemHtml).join('');
+    askEl.classList.toggle('has-log', askState.items.length > 0);
+    askClear.hidden = askState.items.length === 0;
+    askAtEnd = true;
+    askLog.scrollTop = askLog.scrollHeight;
+  }
+  // The log stays at its newest answer when it is shown or resized (after a reload it is hidden
+  // while the board is identified), unless the user scrolled up to read.
+  var askAtEnd = true;
+  askLog.addEventListener('scroll', function () {
+    if (askLog.clientHeight) askAtEnd = askLog.scrollHeight - askLog.scrollTop - askLog.clientHeight < 8;
+  });
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    if (askAtEnd && askLog.clientHeight) askLog.scrollTop = askLog.scrollHeight;
+  }).observe(askLog);
+  // The send button: Send, or Stop while an answer is coming.
+  var ASK_SEND_SVG = askSend.innerHTML;
+  var ASK_STOP_SVG = '<svg width="14" height="14" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor"/></svg>';
+  var askAbort = null;
+  function renderAskSend() {
+    var busy = !!askAbort;
+    askSend.innerHTML = busy ? ASK_STOP_SVG : ASK_SEND_SVG;
+    askSend.type = busy ? 'button' : 'submit';
+    askSend.classList.toggle('stop', busy);
+    askSend.classList.toggle('empty', !busy && !askInput.value.trim());
+    var tip = busy ? 'Stop' : 'Send (Enter)';
+    // The shared tooltip keeps its text in data-tooltip, so both are set, and an open one updates.
+    askSend.removeAttribute('title');
+    askSend.setAttribute('data-tooltip', tip);
+    askSend.setAttribute('aria-label', busy ? 'Stop' : 'Send');
+    if (tooltipTarget === askSend) showHoverTooltip(askSend);
+  }
+  askInput.addEventListener('input', renderAskSend);
+  askSend.addEventListener('click', function (e) {
+    if (!askAbort) return;
+    e.preventDefault();
+    askAbort.abort();
+    // A file an action is running is stopped too (Ctrl-C).
+    if (askRunning) doInterrupt();
+  });
+  askForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var question = askInput.value.trim();
+    if (!question || askInput.disabled || askAbort) return;
+    // Out of free questions: the sign-in card instead of a question the server would refuse.
+    if (askQuota && !askQuota.signed_in && askQuota.remaining <= 0) { renderAskAccess(); return; }
+    var needSignin = false;
+    // The earlier answered pairs go along, so a follow-up question has its context.
+    var history = askState.items.filter(function (it) { return it.a; }).slice(-10)
+      .map(function (it) { return { q: it.q, a: it.a }; });
+    // The text file open above goes along (the editor's text while editing).
+    var file = askFile();
+    // The output of a failed run, when "Fix this" sent the question.
+    var consoleText = askPendingConsole;
+    askPendingConsole = null;
+    var body = { question: question, history: history, file: file, board: askBoard(),
+      board_files: askBoardFiles(), console: consoleText || undefined };
+    var first = { q: question, a: null, file: file ? file.name : '', withError: !!consoleText };
+    var item = first;
+    // This board's list: the answers land here even if another board is opened meanwhile.
+    var list = askState.items;
+    list.push(item);
+    askInput.value = '';
+    askInput.disabled = true;
+    var abort = askAbort = new AbortController();
+    renderAskSend();
+    askStatus.textContent = 'Asking…';
+    // The first question opens a short panel to half the window; a taller one stays.
+    if (askState.height < window.innerHeight / 2) setAskHeight(window.innerHeight / 2);
+    renderAsk();
+    // The ctrlPi API facts, read once per board and kept until its config.json changes.
+    body.ctrlpi = await askCtrlpi();
+    // What each step's actions returned, sent back with the next step (api.ctrlpi.com counts
+    // the question and its steps as one).
+    var steps = [];
+    try {
+      for (;;) {
+        var res = await serverFetch('/api/ask', { method: 'POST', headers: askHeaders(),
+          body: JSON.stringify(body), signal: abort.signal });
+        var data = {};
+        try { data = await res.json(); } catch (err) { /* not JSON */ }
+        // The server keeps the count: its quota wins over the page's own.
+        if (data.quota) setAskQuota(data.quota);
+        else if (res.ok && !steps.length && askQuota && askQuota.remaining > 0) { askQuota.remaining--; askQuota.used++; }
+        if (res.status === 403 && data.code === 'signin_required') { needSignin = true; return; }
+        if (!res.ok || data.error || typeof data.answer !== 'string') throw new Error(data.error || 'The question failed (HTTP ' + res.status + ').');
+        item.a = data.answer || '(no answer)';
+        // model · tokens in / out (billed at different rates) · seconds
+        var tIn = Number(data.tokens_in) || 0, tOut = Number(data.tokens_out) || 0;
+        item.meta = [data.model, tIn || tOut ? tIn.toLocaleString('en-US') + ' / ' + tOut.toLocaleString('en-US') + ' tokens' : '',
+          data.seconds != null ? data.seconds + ' s' : ''].filter(Boolean).join(' · ');
+        item.files = Array.isArray(data.files) ? data.files.filter(function (f) {
+          return f && typeof f.path === 'string' && typeof f.content === 'string';
+        }).slice(0, 5).map(function (f) { return { path: f.path, content: f.content }; }) : [];
+        item.actions = Array.isArray(data.actions) ? data.actions.filter(function (a) {
+          return a && ASK_ACTION_VERB[a.do] && typeof a.path === 'string';
+        }).slice(0, 5).map(function (a) { return { do: a.do, path: a.path, to: typeof a.to === 'string' ? a.to : undefined }; }) : [];
+        renderAsk();
+        saveAsk();
+        var results = [];
+        if (item.files.length) results = results.concat(await applyAskFiles(item));
+        if (item.actions.length) {
+          askStatus.textContent = 'Working on the board…';
+          results = results.concat(await runAskActions(item, abort.signal));
+        }
+        // A read or a run: what it returned goes back for the same question, while steps are left.
+        if (typeof data.loop !== 'string' || abort.signal.aborted) break;
+        steps.push({ answer: item.a, results: results });
+        body = Object.assign({}, body, { loop: data.loop, steps: steps });
+        item = { q: question, auto: askSentBack(results), a: null };
+        list.push(item);
+        askStatus.textContent = 'Asking…';
+        renderAsk();
+      }
+    } catch (err) {
+      // Stopped: marked so, and a first question goes back in the input to edit or send again.
+      if (abort.signal.aborted) item.stopped = true;
+      else item.error = err.message;
+    } finally {
+      askAbort = null;
+      askInput.disabled = false;
+      if (item.stopped && item === first) askInput.value = question;
+      renderAskSend();
+      askStatus.textContent = '';
+      renderAsk();
+      saveAsk();
+      askPrompt();
+      askInput.focus();
+      // Refused for want of a sign-in: the question goes back in the input, for after it.
+      if (needSignin) {
+        list.splice(list.indexOf(item), 1);
+        askInput.value = question;
+        renderAskSend();
+        renderAsk();
+        saveAsk();
+        renderAskAccess();
+      }
+    }
+  });
+  // The line shown for a step the panel sends by itself.
+  function askSentBack(results) {
+    var sent = results.filter(function (r) { return r.do === 'read' || r.do === 'run'; })
+      .map(function (r) { return (r.do === 'read' ? '' : 'output of ') + r.path; });
+    return 'Sent back: ' + (sent.length ? sent.join(', ') : 'the results');
+  }
+
+  // ── Board actions an answer asks for ──
+  // Run in order after the written files; the first one that fails or is declined stops the
+  // rest. Delete always asks; rename and run ask in Review mode; mkdir and read never ask.
+  // Returns their results ({ do, path, ok, content | output | error }) to send back.
+  var askRunning = false;
+  async function runAskActions(item, signal) {
+    var requestDev = curDev;
+    var auto = askState.mode === 'auto';
+    var results = [];
+    var changed = false;
+    var stop = '';
+    for (var i = 0; i < item.actions.length; i++) {
+      var a = item.actions[i];
+      var r = { do: a.do, path: a.path, ok: false };
+      if (a.to) r.to = a.to;
+      try {
+        if (stop || signal.aborted) { a.status = 'skipped'; r.error = stop || 'stopped by the user'; results.push(r); continue; }
+        if (curDev !== requestDev) throw new Error('the board changed');
+        if (a.do !== 'read' && a.do !== 'run' && !canWrite()) throw new Error('this board is read-only');
+        if (a.do === 'install') {
+          // Pico Bay's own form: the user fills in the WiFi details (or edits wifi.txt later) and installs.
+          var ctrlPiBtn = document.getElementById('ctrlpi-install-btn');
+          if (!ctrlPiBtn || !ctrlPiBtn.dataset.kind) throw new Error('this board cannot run the ctrlPi API');
+          ctrlPiSubmitted = false;
+          var dlg = document.getElementById('ctrlpi-dialog');
+          await openCtrlPiDialog();
+          if (dlg.open) await new Promise(function (resolve) { dlg.addEventListener('close', resolve, { once: true }); });
+          if (!ctrlPiSubmitted) { a.status = 'declined'; r.error = 'the user closed the install form'; }
+        } else
+        if (a.do === 'delete') {
+          if (!await confirmDialog('The assistant wants to delete "' + a.path + '".', {
+            title: 'Delete file?', confirmLabel: 'Delete', danger: true
+          })) { a.status = 'declined'; r.error = 'the user declined'; }
+          else { await api('/api/file?path=' + encodeURIComponent(a.path), { method: 'DELETE' }, requestDev); changed = true; }
+        } else if (a.do === 'rename') {
+          if (!auto && !await confirmDialog('The assistant wants to rename "' + a.path + '" to "' + a.to + '".', {
+            title: 'Rename file?', confirmLabel: 'Rename'
+          })) { a.status = 'declined'; r.error = 'the user declined'; }
+          else { await api('/api/rename?path=' + encodeURIComponent(a.path) + '&to=' + encodeURIComponent(a.to), { method: 'POST' }, requestDev); changed = true; }
+        } else if (a.do === 'mkdir') {
+          await api('/api/mkdir?path=' + encodeURIComponent(a.path), { method: 'POST' }, requestDev);
+          changed = true;
+        } else if (a.do === 'read') {
+          var f = await api('/api/file?path=' + encodeURIComponent(a.path), undefined, requestDev);
+          if (f.binary) throw new Error('a binary file');
+          r.content = f.text || '';
+        } else if (a.do === 'run') {
+          if (!canRunFiles()) throw new Error('running files is not available for this device');
+          // The answer's own text for the file, still unsaved in the editor, is saved first.
+          var unsaved = editing && curFile && curFile.path === a.path && hasUnsavedChanges();
+          if ((!auto || unsaved) && !await confirmDialog(unsaved
+            ? a.path + ' has unsaved changes in the editor. Save them and run it?'
+            : 'The assistant wants to run "' + a.path + '" and read its output.', {
+            title: 'Run file?', confirmLabel: unsaved ? 'Save and run' : 'Run'
+          })) { a.status = 'declined'; r.error = 'the user declined'; }
+          else {
+            if (unsaved) { await saveEdit(); if (hasUnsavedChanges()) throw new Error('the file could not be saved'); }
+            r.output = await runAskFile(a.path);
+          }
+        }
+        if (!a.status) { a.status = 'done'; r.ok = true; }
+        else stop = 'not run: an earlier action was declined';
+      } catch (e) {
+        a.status = 'failed'; a.error = r.error = e.message;
+        stop = 'not run: an earlier action failed';
+      }
+      results.push(r);
+      renderAsk();
+    }
+    if (changed && curDev === requestDev) await loadFiles();
+    renderAsk();
+    saveAsk();
+    return results;
+  }
+  // Runs a file for an action: its output shows in the console and comes back as text.
+  // A file the assistant runs on a board that is still going after this long (a web server, a
+  // sensor loop) is left running: its output so far goes back, and Stop in the console ends it.
+  var ASK_RUN_WAIT_MS = 15000;
+  var askRunOut = null;
+
+  async function runAskFile(filePath) {
+    var device = currentDevice();
+    if (isAgentDevice(device) && !await agentRunOk(device)) throw new Error('the user declined the run');
+    openConsole(true);
+    hideFixButton();
+    if (isAgentDevice(device)) conWrite('sys', '>>> run ' + filePath + '\n');
+    askRunning = true;
+    askRunOut = '';
+    try {
+      var run = api('/api/run?path=' + encodeURIComponent(filePath), { method: 'POST', body: '' });
+      var r = run;
+      // An agent stops a script by itself after 15 s; a board's run is waited for only so long.
+      if (!isAgentDevice(device)) {
+        var timer, late = {};
+        r = await Promise.race([run, new Promise(function (resolve) { timer = setTimeout(resolve, ASK_RUN_WAIT_MS, late); })]);
+        clearTimeout(timer);
+        if (r === late) {
+          run.catch(function () {});
+          return askRunOut + (askRunOut && !askRunOut.endsWith('\n') ? '\n' : '') + '[still running after ' +
+            ASK_RUN_WAIT_MS / 1000 + ' s, left running: the board is busy until the user presses Stop in the console. ' +
+            'Do not read or run on the board again for this question.]\n';
+        }
+      } else r = await run;
+      if (r && r.out && conOut.textContent.indexOf(r.out.trim()) === -1) conWrite('out', r.out);
+      if (r && r.err && conOut.textContent.indexOf(r.err.trim()) === -1) conWrite('err', r.err);
+      return ((r && r.out) || '') + ((r && r.err) || '');
+    } finally { askRunning = false; askRunOut = null; }
+  }
+
+  // ── Free questions and Google sign-in ──
+  // api.ctrlpi.com counts the questions; the page asks for its quota on load, keeps its own
+  // count between answers, and shows the sign-in card once the free questions are used. A
+  // sign-in is kept per browser (localStorage), and sent to this server with each call.
+  var ASK_AUTH_KEY = 'pico-bay-signin';
+  var askQuota = null;
+  var askAuth = null;
+  try { askAuth = JSON.parse(localStorage.getItem(ASK_AUTH_KEY) || 'null'); } catch (e) { askAuth = null; }
+  if (!askAuth || typeof askAuth.token !== 'string') askAuth = null;
+  var askAccountBtn = document.getElementById('ask-account');
+  var askSigninEl = document.getElementById('ask-signin');
+  var askGoogleBtn = document.getElementById('ask-google');
+  var askSigninCancel = document.getElementById('ask-signin-cancel');
+  var askSigninPoll = null;
+
+  function askHeaders() {
+    var headers = { 'Content-Type': 'application/json' };
+    if (askAuth) headers['X-Ask-Token'] = askAuth.token;
+    return headers;
+  }
+  function saveAskAuth(auth) {
+    askAuth = auth;
+    try { if (auth) localStorage.setItem(ASK_AUTH_KEY, JSON.stringify(auth)); else localStorage.removeItem(ASK_AUTH_KEY); }
+    catch (e) { /* storage blocked */ }
+  }
+  function setAskQuota(quota) {
+    askQuota = quota;
+    // A sign-in the server no longer knows (expired or signed out elsewhere) is dropped here too.
+    if (askAuth && !quota.signed_in) saveAskAuth(null);
+    if (quota.signed_in && quota.user && askAuth) { askAuth.email = quota.user.email; askAuth.name = quota.user.name; saveAskAuth(askAuth); }
+    renderAskAccess();
+  }
+  async function refreshAskQuota() {
+    try {
+      var res = await serverFetch('/api/ask/quota', { method: 'POST', headers: askHeaders(), body: '{}' });
+      var data = await res.json();
+      if (res.ok && typeof data.remaining === 'number') setAskQuota(data);
+    } catch (e) { /* offline: the server decides when a question is sent */ }
+  }
+  // "in 1 h 20 min" until an ISO time.
+  function askUntil(iso) {
+    var mins = Math.max(1, Math.ceil((Date.parse(iso) - Date.now()) / 60000));
+    if (!isFinite(mins)) return '';
+    return 'in ' + (mins >= 60 ? Math.floor(mins / 60) + ' h' + (mins % 60 ? ' ' + (mins % 60) + ' min' : '') : mins + ' min');
+  }
+  function renderAskAccess() {
+    var q = askQuota;
+    var signedIn = !!(askAuth && (!q || q.signed_in));
+    var blocked = !!(q && !q.signed_in && q.remaining <= 0);
+    // The card also shows while a sign-in started from the top bar is waiting.
+    askEl.classList.toggle('need-signin', blocked || !!askSigninPoll);
+    askSigninEl.hidden = !(blocked || askSigninPoll);
+    var who = signedIn ? askAuth.email || askAuth.name || '' : '';
+    var tip = signedIn ? 'Signed in as ' + who + '. Click to sign out.' : 'Sign in with Google';
+    askAccountBtn.classList.toggle('on', signedIn);
+    askAccountBtn.setAttribute('aria-label', signedIn ? 'Signed in as ' + who + '. Sign out' : 'Sign in with Google');
+    // The shared tooltip keeps its text in data-tooltip, so both are set, and an open one updates.
+    askAccountBtn.removeAttribute('title');
+    askAccountBtn.setAttribute('data-tooltip', tip);
+    if (tooltipTarget === askAccountBtn) showHoverTooltip(askAccountBtn);
+    if (blocked && !askSigninPoll) {
+      document.getElementById('ask-signin-title').textContent = 'Free unsigned requests used up.';
+      var resetIn = q.reset_at ? askUntil(q.reset_at) : '';
+      document.getElementById('ask-signin-sub').textContent = 'Sign in with Google for additional free requests.' +
+        (resetIn ? ' Requests reset ' + resetIn + '.' : '');
+    }
+  }
+  function stopAskSignin() {
+    if (askSigninPoll) clearInterval(askSigninPoll);
+    askSigninPoll = null;
+    askGoogleBtn.disabled = false;
+    askSigninCancel.hidden = true;
+    renderAskAccess();
+  }
+  // Opens api.ctrlpi.com's sign-in page in a new tab and waits for the user to sign in there.
+  askGoogleBtn.addEventListener('click', startAskSignin);
+  async function startAskSignin() {
+    if (askSigninPoll) { toast('Finish signing in on the Google tab, or cancel it below.'); return; }
+    // Opened now, inside the click, so a popup blocker lets it through; pointed at the page below.
+    var tab = window.open('', '_blank');
+    askGoogleBtn.disabled = true;
+    try {
+      var res = await serverFetch('/api/ask/signin/start', { method: 'POST', headers: askHeaders(), body: '{}' });
+      var data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || 'Sign-in could not start.');
+      if (tab) tab.location = data.url; else window.open(data.url, '_blank');
+      document.getElementById('ask-signin-title').textContent = 'Waiting for you to sign in';
+      document.getElementById('ask-signin-sub').textContent = 'Finish signing in with Google on the new tab, then come back here.';
+      askSigninCancel.hidden = false;
+      var until = Date.now() + (data.expires_in || 600) * 1000;
+      askSigninPoll = setInterval(async function () {
+        if (Date.now() > until) { stopAskSignin(); toast('Sign-in timed out. Try again.', true); return; }
+        try {
+          var r = await serverFetch('/api/ask/signin/poll', { method: 'POST', headers: askHeaders(), body: JSON.stringify({ code: data.code }) });
+          var d = await r.json();
+          if (d.status === 'pending') return;
+          if (d.status === 'done' && d.token) {
+            saveAskAuth({ token: d.token, email: d.user && d.user.email || '', name: d.user && d.user.name || '' });
+            stopAskSignin();
+            toast('Signed in as ' + (askAuth.email || askAuth.name));
+            await refreshAskQuota();
+            askInput.focus();
+          } else { stopAskSignin(); toast('Sign-in expired. Try again.', true); }
+        } catch (e) { /* try again on the next tick */ }
+      }, 2000);
+      renderAskAccess();
+    } catch (e) {
+      if (tab) tab.close();
+      askGoogleBtn.disabled = false;
+      toast(e.message, true);
+    }
+  }
+  askSigninCancel.addEventListener('click', stopAskSignin);
+  askAccountBtn.addEventListener('click', async function () {
+    if (!askAuth) { startAskSignin(); return; }
+    if (!await confirmDialog('Signed in as ' + (askAuth.email || askAuth.name) + '.', {
+      title: 'Sign out?', confirmLabel: 'Sign out'
+    })) return;
+    try { await serverFetch('/api/ask/signout', { method: 'POST', headers: askHeaders(), body: '{}' }); } catch (e) { /* signed out here anyway */ }
+    saveAskAuth(null);
+    toast('Signed out');
+    refreshAskQuota();
+  });
+
+  // ── Files an answer writes ──
+  // The mode chip: Review opens a written file in the editor, unsaved; Auto (the default,
+  // until the chip is switched) saves it to the board or folder and opens it.
+  var askModeBtn = document.getElementById('ask-mode');
+  function renderAskMode() {
+    var auto = askState.mode === 'auto';
+    askModeBtn.classList.toggle('auto', auto);
+    askModeBtn.querySelector('span').textContent = auto ? 'Auto' : 'Review';
+    askModeBtn.querySelector('svg').innerHTML = auto
+      ? '<path d="M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"/>'
+      : '<path d="M11.5 2.5l2 2L6 12H4v-2z"/>';
+    // The shared tooltip keeps its text in data-tooltip, so both are set, and an open one updates.
+    var tip = auto
+      ? 'Auto: a file an answer writes is saved right away. Click for Review.'
+      : 'Review: a file an answer writes opens in the editor, unsaved. Click for Auto.';
+    askModeBtn.removeAttribute('title');
+    askModeBtn.setAttribute('data-tooltip', tip);
+    if (tooltipTarget === askModeBtn) showHoverTooltip(askModeBtn);
+    askModeBtn.setAttribute('aria-label', 'Mode: ' + (auto ? 'Auto' : 'Review'));
+  }
+  askModeBtn.addEventListener('click', function () {
+    askState.mode = askState.mode === 'auto' ? 'review' : 'auto';
+    renderAskMode();
+    saveAsk();
+  });
+  // Opens a written file in the editor with the new text, unsaved (a new file starts empty).
+  async function reviewAskFile(filePath, content) {
+    if (!canWrite()) { requireWriteAccess(); return false; }
+    if (hasUnsavedChanges() && !(editing && curFile && curFile.path === filePath) && !await confirmDialog('Your unsaved edits will be lost.', {
+      title: 'Discard changes?', confirmLabel: 'Discard', danger: true
+    })) return false;
+    var exists = allFiles.some(function (f) { return f.path === filePath && !f.isDir; });
+    var file = { path: filePath, size: 0, binary: false, text: '' };
+    if (exists) {
+      try { file = await api('/api/file?path=' + encodeURIComponent(filePath)); }
+      catch (e) { toast(e.message, true); return false; }
+      if (file.binary) file = { path: filePath, size: file.size, binary: false, text: '' };
+    }
+    curFile = file;
+    curDir = null;
+    editing = false;
+    showFile();
+    document.querySelectorAll('.file').forEach(function (el) { el.classList.toggle('active', el.dataset.path === filePath); });
+    startEdit();
+    editorEl.value = content;
+    updateDirtyState();
+    return true;
+  }
+  async function applyAskFiles(item) {
+    var requestDev = curDev;
+    if (askState.mode !== 'auto' || !canWrite()) {
+      var opened = await reviewAskFile(item.files[0].path, item.files[0].content);
+      if (opened) item.files[0].status = 'review';
+    } else {
+      for (var i = 0; i < item.files.length; i++) {
+        var f = item.files[i];
+        // Never over the editor's unsaved edits of the same file.
+        if (editing && curFile && curFile.path === f.path && hasUnsavedChanges()) { f.status = 'kept'; continue; }
+        try {
+          await api('/api/file?path=' + encodeURIComponent(f.path), {
+            method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: new Blob([f.content]),
+          }, requestDev);
+          f.status = 'saved';
+        } catch (e) { f.status = 'failed'; f.error = e.message; }
+      }
+      if (curDev === requestDev) {
+        await loadFiles();
+        var first = item.files.find(function (f) { return f.status === 'saved'; });
+        if (first && !hasUnsavedChanges()) await openFile(first.path);
+      }
+      var saved = item.files.filter(function (f) { return f.status === 'saved'; }).length;
+      if (saved) toast('Saved ' + (saved === 1 ? item.files.find(function (f) { return f.status === 'saved'; }).path : saved + ' files'));
+    }
+    renderAsk();
+    saveAsk();
+    // What happened to each file, for the next step.
+    return item.files.map(function (f) {
+      return { do: 'write', path: f.path, ok: f.status === 'saved', error: f.status === 'saved' ? undefined
+        : f.status === 'review' ? 'opened in the editor for the user to review, not saved yet'
+        : f.status === 'kept' ? 'not saved: the user has unsaved edits' : f.error || 'not saved, shown to the user' };
+    });
+  }
+  // A file chip opens that file: the written text for review while it is not saved, else the file itself.
+  askLog.addEventListener('click', async function (e) {
+    var chip = e.target.closest('.afile');
+    if (!chip) return;
+    var item = askState.items[Number(chip.dataset.askItem)];
+    var f = item && (item.files || []).find(function (x) { return x.path === chip.dataset.askFile; });
+    if (f && typeof f.content === 'string' && f.status !== 'saved') {
+      if (await reviewAskFile(f.path, f.content)) { f.status = 'review'; renderAsk(); saveAsk(); }
+    } else if (allFiles.some(function (x) { return x.path === chip.dataset.askFile; })) {
+      openFile(chip.dataset.askFile);
+    } else {
+      toast(chip.dataset.askFile + (isAgentDevice(currentDevice()) ? ' is not in the agent\'s scripts folder' : ' is not on this board'), true);
+    }
+  });
+  // The open text file as { name, content }, or null.
+  var askPendingConsole = null;
+  function askFile() {
+    if (!curFile || curFile.binary || typeof curFile.text !== 'string') return null;
+    return { name: curFile.path, content: editing ? editorEl.value : curFile.text };
+  }
+  // The board open above, as the assistant's Board line: model, chip, firmware and WiFi.
+  function askBoard() {
+    var d = currentDevice();
+    if (isAgentDevice(d)) {
+      var a = d.agent;
+      return 'ctrlPi agent "' + a.label + '" on ' + (a.platform || 'an unknown platform') + (a.os ? ' (' + a.os + ')' : '') +
+        (a.version ? ', agent ' + a.version : '') + ', over the network: its scripts folder';
+    }
+    if (!d || isFolderDevice(d)) return 'None: no board selected';
+    var machine = (d.machine || d.label || '').toLowerCase();
+    // Every ESP32 has WiFi; a Pico only as a Pico W or Pico 2 W.
+    var wifi = /esp32/.test(machine) || /\bpico (?:2 )?w\b/.test(machine) ? 'WiFi' : /\bpico\b/.test(machine) ? 'no WiFi' : '';
+    return [d.machine || d.label || 'Unknown board',
+      (d.firmwareLabel || 'MicroPython') + (d.release ? ' ' + d.release : ''), wifi].filter(Boolean).join(', ');
+  }
+  // Whether the ctrlPi API is on the board (app.mpy and config.json at the top), and the pins its
+  // config.json sets up ({ pin: 'GP15', name, type }). The file is read once per board and read
+  // again only when its size changes; nothing for a folder.
+  var askCtrlpiCache = null;
+  async function askCtrlpi() {
+    var d = currentDevice();
+    if (!d || isFolderDevice(d)) return undefined;
+    var top = function (name) { return allFiles.find(function (f) { return !f.isDir && f.path.replace(/^\//, '') === name; }); };
+    var conf = top('config.json');
+    if (!top('app.mpy') || !conf) return { installed: false };
+    if (askCtrlpiCache && askCtrlpiCache.dev === curDev && askCtrlpiCache.size === conf.size) return askCtrlpiCache.value;
+    var value = { installed: true, pins: [] };
+    try {
+      var gpios = JSON.parse((await api('/api/file?path=config.json')).text || '{}').gpios || {};
+      var prefix = /esp32/i.test(d.machine || '') ? 'GPIO' : 'GP';
+      value.pins = Object.keys(gpios).filter(function (n) { return /^\d+$/.test(n); })
+        .sort(function (x, y) { return x - y; }).slice(0, 40).map(function (n) {
+          var g = gpios[n] || {};
+          return { pin: prefix + n, name: typeof g.name === 'string' ? g.name : '', type: typeof g.type === 'string' ? g.type : '' };
+        });
+    } catch (e) { /* unreadable: installed, pins unknown */ }
+    askCtrlpiCache = { dev: curDev, size: conf.size, value: value };
+    return value;
+  }
+  // The files on the board or in the folder (no folders, no contents), so the assistant
+  // knows what is already there, the first 50.
+  function askBoardFiles() {
+    return allFiles.filter(function (f) { return !f.isDir; }).slice(0, 50)
+      .map(function (f) { return { path: f.path, size: typeof f.size === 'number' ? f.size : undefined }; });
+  }
+  // The Explain button's line, by file extension.
+  function explainLine(filePath) {
+    var ext = (/\.([^./]+)$/.exec(filePath || '') || [])[1];
+    ext = ext ? ext.toLowerCase() : '';
+    if (/^(py|js|sh|c|h)$/.test(ext)) return 'Explain this code';
+    if (/^(json|toml|ini|cfg|conf|yaml|yml|env)$/.test(ext)) return 'Explain this configuration';
+    if (/^(md|txt|csv|log)$/.test(ext)) return 'Summarize this file';
+    return 'Explain this file';
+  }
+  // The toolbar's Explain button: asks the panel to explain the open file.
+  function explainFile() {
+    if (askInput.disabled || !askFile()) return;
+    askInput.value = explainLine(curFile.path);
+    askForm.requestSubmit();
+  }
+  askClear.addEventListener('click', function () {
+    askState.items.splice(0);
+    // Back to the input line alone, as after a reload with nothing kept.
+    setAskHeight(ASK_MIN);
+    renderAsk();
+    saveAsk();
+    askPrompt();
+    askInput.focus();
+  });
+  // Drag the top edge to resize, between the input line and the window less 140 px.
+  askResize.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    askResize.setPointerCapture(e.pointerId);
+    askResize.classList.add('dragging');
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'row-resize';
+    function onMove(ev) {
+      setAskHeight(askEl.getBoundingClientRect().bottom - ev.clientY);
+    }
+    function onUp(ev) {
+      if (askResize.hasPointerCapture(ev.pointerId)) askResize.releasePointerCapture(ev.pointerId);
+      askResize.classList.remove('dragging');
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      askResize.removeEventListener('pointermove', onMove);
+      askResize.removeEventListener('pointerup', onUp);
+      askResize.removeEventListener('pointercancel', onUp);
+      saveAsk();
+    }
+    askResize.addEventListener('pointermove', onMove);
+    askResize.addEventListener('pointerup', onUp);
+    askResize.addEventListener('pointercancel', onUp);
+  });
+  // A question left waiting when the page closed did not get its answer.
+  Object.keys(askBoards).map(function (k) { return askBoards[k].items; })
+    .forEach(function (items) { items.forEach(function (it) { if (it.a == null && !it.error && !it.stopped) it.error = 'No answer: the page was closed or reloaded.'; }); });
+  // Until a board is opened (switchAsk()), the panel is empty and at its smallest.
+  setAskHeight(ASK_MIN);
+  renderAsk();
+  renderAskMode();
+  askPrompt();
+  renderAskAccess();
+  refreshAskQuota();
 
   // ── Drag to resize the sidebar ──
   var dragbar = document.getElementById('dragbar');
@@ -3900,8 +5316,10 @@
   }
 
   // Sends the form to the server, which merges it into the board's files and resets it.
+  var ctrlPiSubmitted = false;   // the install form was sent (read by the assistant's install action)
   document.getElementById('ctrlpi-form').addEventListener('submit', async function(e) {
     e.preventDefault();
+    ctrlPiSubmitted = true;
     document.getElementById('ctrlpi-dialog').close();
     
     var key = document.getElementById('ctrlpi-key').value.trim();

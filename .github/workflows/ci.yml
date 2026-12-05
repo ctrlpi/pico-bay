@@ -6,26 +6,24 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      all_nodes:
+        description: 'Test all Node versions (24, 26) on macOS and Windows'
+        type: boolean
+        default: false
 
 jobs:
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         node-version: [22.x, 24.x, 26.x]
-        # Linux runs all three Node versions; macOS and Windows run 22.x only.
-        # Remove the exclude block to test every version on every OS.
-        exclude:
-          - os: macos-latest
-            node-version: 24.x
-          - os: macos-latest
-            node-version: 26.x
-          - os: windows-latest
-            node-version: 24.x
-          - os: windows-latest
-            node-version: 26.x
+        # Linux runs Node 22, 24 and 26; macOS and Windows run 22 only. Run the workflow by hand with
+        # "Test all Node versions" checked to test 24 and 26 on macOS and Windows as well.
+        exclude: ${{ fromJSON(inputs.all_nodes && '[]' || '[{"os":"macos-latest","node-version":"24.x"},{"os":"macos-latest","node-version":"26.x"},{"os":"windows-latest","node-version":"24.x"},{"os":"windows-latest","node-version":"26.x"}]') }}
 
     steps:
     - uses: actions/checkout@v7

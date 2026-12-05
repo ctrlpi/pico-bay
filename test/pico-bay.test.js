@@ -1257,6 +1257,42 @@ describe('pure helpers', () => {
     viewer._test.clearDevices();
   });
 
+  test('a watched board stays at the prompt until its last console leaves', async t => {
+    const port = viewer.getPort('/dev/test-console-stay');
+    const monitor = () => {};
+    port.fd = 42;
+    port.monitors.add(monitor);
+    const events = [];
+    t.mock.method(port, 'write', async data => { events.push(data === '\x02' ? 'ctrl-b' : 'write'); });
+    t.mock.method(port, '_resume', async () => { events.push('resume'); });
+    t.mock.method(port, '_close', () => { events.push('close'); port.fd = null; });
+    // After a command with a page watching: out of the raw REPL, no restart, port kept open.
+    port.halted = true;
+    await port._release();
+    assert.deepEqual(events, ['ctrl-b']);
+    assert.equal(port.stopped, true);
+    assert.equal(port.fd, 42);
+    // The page leaves: the board's program starts again and the port closes.
+    port.removeMonitor(monitor);
+    await port.chain;
+    assert.deepEqual(events, ['ctrl-b', 'resume', 'close']);
+    assert.equal(port.stopped, false);
+    // With nothing watching (an MCP client alone), a command restarts the program as before.
+    events.length = 0;
+    port.fd = 42;
+    port.halted = true;
+    await port._release();
+    assert.deepEqual(events, ['resume', 'close']);
+    // A reset restarts it even while a page is watching.
+    events.length = 0;
+    port.fd = 42;
+    port.monitors.add(monitor);
+    port.halted = true;
+    await port._release(true);
+    assert.deepEqual(events, ['resume']);
+    viewer._test.clearDevices();
+  });
+
   test('ignores old serial reads after reopening even when the fd is reused', async t => {
     let completeRead;
     t.mock.method(fs, 'read', (_fd, buffer, _offset, _length, _position, callback) => {
@@ -1665,7 +1701,7 @@ describe('ctrlPi API install', () => {
   test('Install ctrlPi API is shown greyed out on a board it cannot run on, and a disabled menu item is grey', () => {
     const page = fs.readFileSync(path.join(PROJECT_DIR, 'page.html'), 'utf8');
     assert.match(page, /var circuitPython = !!device && device\.firmware === 'circuitpython';/);
-    assert.match(page, /ctrlPiBtn\.style\.display = on \? 'block' : 'none';/);
+    assert.match(page, /ctrlPiBtn\.style\.display = on && !folderSelected \? 'block' : 'none';/);
     assert.match(page, /if \(!ctrlPiKind\) ctrlPiBtn\.disabled = true;/);
     // An ESP32 chip other than the classic, S3 and C3 is offered, with a note in the form.
     assert.match(page, /var ctrlPiUnofficial = ctrlPiKind === 'esp32' && /);
@@ -2194,6 +2230,14 @@ describe('mocked HTTP API', () => {
     const run = await api('/api/run?path=code.py&dev=' + dev, { method: 'POST' });
     assert.equal(run.response.status, 200);
     assert.ok(microPort.calls.length > 0);
+    assert.ok(microPort.calls.at(-1).includes("_args = []\n"), 'no arguments: read() gets none');
+
+    const withArgs = await api('/api/run?path=code.py&args=25%20fast&dev=' + dev, { method: 'POST' });
+    assert.equal(withArgs.response.status, 200);
+    const code = microPort.calls.at(-1);
+    assert.ok(code.includes("_args = ['25', 'fast']") && code.includes("sys.argv[:] = ['code.py'] + _args") && code.includes("_g['read'](*_args)"), code);
+    const badArgs = await api('/api/run?path=code.py&args=' + encodeURIComponent('a;b') + '&dev=' + dev, { method: 'POST' });
+    assert.equal(badArgs.response.status, 400);
 
     const bootloader = await api('/api/bootloader?dev=' + dev, { method: 'POST' });
     assert.equal(bootloader.response.status, 200);
@@ -2874,6 +2918,187 @@ describe('busy port', () => {
   });
 });
 
+describe('question panel', () => {
+  async function setup(t, handler) {
+    const stub = http.createServer(handler);
+    await new Promise(resolve => stub.listen(0, '127.0.0.1', resolve));
+    const server = viewer.createServer({ logDevices: false, logErrors: false, configFile: MCP_CONFIG_FILE });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const saved = process.env.PICO_ASK_URL;
+    process.env.PICO_ASK_URL = 'http://127.0.0.1:' + stub.address().port + '/v1/ask';
+    t.after(async () => {
+      if (saved === undefined) delete process.env.PICO_ASK_URL; else process.env.PICO_ASK_URL = saved;
+      server.closeAllConnections();
+      stub.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await new Promise(resolve => stub.close(resolve));
+    });
+    return 'http://127.0.0.1:' + server.address().port + '/api/ask';
+  }
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+
+  test('forwards a question with its history and returns the answer', async t => {
+    let seen;
+    const url = await setup(t, (req, res) => {
+      let data = '';
+      req.on('data', c => { data += c; });
+      req.on('end', () => {
+        seen = { path: req.url, agent: req.headers['user-agent'], body: JSON.parse(data) };
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ answer: 'Use machine.Pin(25).\n\n[[file:main.py]]', files: [{ path: 'main.py', content: 'import machine\n' }], model: 'small-x', seconds: 1.2 }));
+      });
+    });
+    const history = Array.from({ length: 12 }, (_, i) => ({ q: 'q' + i, a: 'a' + i }));
+    const response = await post(url, JSON.stringify({ question: '  Blink the LED?  ', history }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { answer: 'Use machine.Pin(25).\n\n[[file:main.py]]', files: [{ path: 'main.py', content: 'import machine\n' }], model: 'small-x', seconds: 1.2 }, 'written files pass through');
+    assert.equal(seen.path, '/v1/ask');
+    assert.match(seen.agent, /^pico-bay\//);
+    assert.equal(seen.body.question, 'Blink the LED?');
+    assert.equal(seen.body.source, 'pico-bay');
+    assert.equal(seen.body.history.length, 10, 'only the last 10 pairs go along');
+    assert.equal(seen.body.history[0].q, 'q2');
+    assert.equal(seen.body.file, undefined, 'no file unless one is open');
+    const file = { name: 'scripts/cpu-temp.py', content: 'import esp32\n' };
+    await post(url, JSON.stringify({ question: 'Explain this code', file }));
+    assert.deepEqual(seen.body.file, file);
+    await post(url, JSON.stringify({ question: 'hi', file: { name: 'x.py' } }));
+    assert.equal(seen.body.file, undefined, 'a file without content is dropped');
+    assert.equal(seen.body.board, undefined, 'no board unless the page sends one');
+    await post(url, JSON.stringify({ question: 'hi', board: 'Raspberry Pi Pico W with RP2040, MicroPython 1.24.1' + 'x'.repeat(300) }));
+    assert.equal(seen.body.board.length, 200, 'the board line is cut at 200 characters');
+    assert.match(seen.body.board, /^Raspberry Pi Pico W with RP2040, MicroPython 1\.24\.1x/);
+    assert.equal(seen.body.board_files, undefined, 'no file list unless the page sends one');
+    assert.equal(seen.body.console, undefined, 'no console output unless the page sends some');
+    const list = [{ path: 'main.py', size: 12 }, { path: 'lib/a.py', size: -1 }, { size: 3 }, ...Array.from({ length: 400 }, (_, i) => ({ path: 'f' + i }))];
+    await post(url, JSON.stringify({ question: 'Fix this error', board_files: list, console: 'x'.repeat(30000) + 'NameError' }));
+    assert.equal(seen.body.board_files.length, 50, 'the file list is cut at 50');
+    assert.deepEqual(seen.body.board_files.slice(0, 2), [{ path: 'main.py', size: 12 }, { path: 'lib/a.py' }]);
+    assert.equal(seen.body.console.length, 20000, 'the console output keeps its last 20000 characters');
+    assert.match(seen.body.console, /NameError$/);
+    assert.equal(seen.body.actions, true, 'every question says the page runs board actions');
+    assert.equal(seen.body.loop, undefined, 'no loop unless the page sends one');
+    const steps = [{ answer: 'Reading it.', results: [
+      { do: 'read', path: 'config.json', ok: true, content: 'x'.repeat(30000) },
+      { do: 'run', path: 'main.py', ok: true, output: 'y'.repeat(30000) + 'OSError' },
+      { do: 'delete', path: 'old.py', ok: false, error: 'declined', extra: 'dropped' }, 'junk'] }, 'junk'];
+    await post(url, JSON.stringify({ question: 'Check it', loop: 'abc.2.1767000000.0123456789abcdef0123', steps }));
+    assert.equal(seen.body.loop, 'abc.2.1767000000.0123456789abcdef0123');
+    assert.equal(seen.body.steps.length, 1);
+    const [read, run, del] = seen.body.steps[0].results;
+    assert.equal(read.content.length, 20000, 'a read file keeps its first 20000 characters');
+    assert.match(run.output, /OSError$/, 'a run keeps the end of its output');
+    assert.deepEqual(del, { do: 'delete', path: 'old.py', ok: false, error: 'declined' });
+    assert.equal(seen.body.steps[0].results.length, 3);
+    await post(url, JSON.stringify({ question: 'hi', ctrlpi: { installed: true, pins: [{ pin: 'GP15', name: 'relay'.repeat(20), type: 'output', x: 1 }, 'junk'] } }));
+    assert.deepEqual(seen.body.ctrlpi, { installed: true, pins: [{ pin: 'GP15', name: 'relay'.repeat(8), type: 'output' }] });
+    await post(url, JSON.stringify({ question: 'hi', ctrlpi: { installed: 'yes' } }));
+    assert.equal(seen.body.ctrlpi, undefined, 'a malformed ctrlpi is dropped');
+  });
+
+  test('a stopped question cancels the call to the assistant', async t => {
+    let upstreamClosed;
+    const closed = new Promise(resolve => { upstreamClosed = resolve; });
+    // The assistant never answers; it only notes when the call to it is dropped.
+    const url = await setup(t, (req, res) => { req.on('close', () => upstreamClosed(true)); });
+    const stop = new AbortController();
+    const asked = fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Blink?' }), signal: stop.signal }).catch(e => e.name);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    stop.abort();
+    assert.equal(await asked, 'AbortError');
+    assert.equal(await Promise.race([closed, new Promise(resolve => setTimeout(() => resolve(false), 3000))]), true,
+      'the call upstream is dropped too');
+  });
+
+  test('passes on the service error and rejects an empty question', async t => {
+    const url = await setup(t, (req, res) => {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Too many questions: 30 an hour. Try again later.' }));
+    });
+    let response = await post(url, JSON.stringify({ question: 'hi' }));
+    assert.equal(response.status, 429);
+    assert.match((await response.json()).error, /Too many questions/);
+    response = await post(url, JSON.stringify({ question: '   ' }));
+    assert.equal(response.status, 400);
+    response = await post(url, 'not json');
+    assert.equal(response.status, 400);
+  });
+
+  test('says when the service cannot be reached', async t => {
+    const url = await setup(t, (req, res) => res.end());
+    process.env.PICO_ASK_URL = 'http://127.0.0.1:1/v1/ask';
+    const response = await post(url, JSON.stringify({ question: 'hi' }));
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, /could not be reached/);
+  });
+
+  test('rejects a question from another website', async t => {
+    const url = await setup(t, (req, res) => res.end('{}'));
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: '{"question":"hi"}' });
+    assert.equal(response.status, 403);
+  });
+  test('keeps the client key, and passes the sign-in token along', async t => {
+    const seen = [];
+    let stubBase = '';
+    const url = await setup(t, (req, res) => {
+      let data = '';
+      req.on('data', c => { data += c; });
+      req.on('end', () => {
+        seen.push({ path: req.url, key: req.headers['x-client-key'] || '', auth: req.headers.authorization || '', body: data ? JSON.parse(data) : null });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        const replies = {
+          '/v1/quota': { signed_in: false, limit: 3, used: 0, remaining: 3, window_hours: 3, reset_at: null,
+                         ...(req.headers['x-client-key'] ? {} : { client_key: 'ck_issued.0123456789abcdef0123' }) },
+          '/v1/ask': { answer: 'ok', files: [], quota: { remaining: 2 } },
+          '/v1/signin/start': { code: 'abcdefghijkl', url: stubBase + '/signin?c=abcdefghijkl', expires_in: 600 },
+          '/v1/signin/poll': { status: 'pending' },
+          '/v1/signout': { ok: true },
+        };
+        res.end(JSON.stringify(replies[req.url] || { error: 'unknown' }));
+      });
+    });
+    stubBase = new URL(process.env.PICO_ASK_URL).origin;
+    const base = url.replace('/api/ask', '');
+    const own = () => JSON.parse(fs.readFileSync(MCP_CONFIG_FILE, 'utf8'));
+    const before = fs.existsSync(MCP_CONFIG_FILE) ? own() : {};
+    t.after(() => { const now = own(); delete now.ask; if (before.ask) now.ask = before.ask; fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify(now, null, 4)); });
+    if (before.ask) { const now = own(); delete now.ask; fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify(now)); }
+
+    let response = await post(base + '/api/ask/quota', '{}');
+    let body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.client_key, undefined, 'the key stays on this server');
+    assert.equal(body.remaining, 3);
+    assert.equal(own().ask.client_key, 'ck_issued.0123456789abcdef0123');
+
+    const token = 'tok_0123456789abcdef';
+    await fetch(base + '/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ask-Token': token }, body: '{"question":"hi"}' });
+    const asked = seen.find(s => s.path === '/v1/ask');
+    assert.equal(asked.key, 'ck_issued.0123456789abcdef0123');
+    assert.equal(asked.auth, 'Bearer ' + token);
+    await fetch(base + '/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ask-Token': 'bad token!' }, body: '{"question":"hi"}' });
+    assert.equal(seen.filter(s => s.path === '/v1/ask')[1].auth, '', 'a malformed token is not sent');
+
+    response = await post(base + '/api/ask/signin/start', '{}');
+    assert.deepEqual(await response.json(), { code: 'abcdefghijkl', url: stubBase + '/signin?c=abcdefghijkl', expires_in: 600 });
+    response = await post(base + '/api/ask/signin/poll', JSON.stringify({ code: 'abcdefghijkl' }));
+    assert.deepEqual(await response.json(), { status: 'pending' });
+    assert.deepEqual(seen.find(s => s.path === '/v1/signin/poll').body, { code: 'abcdefghijkl' });
+    await fetch(base + '/api/ask/signout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ask-Token': token }, body: '{}' });
+    assert.equal(seen.find(s => s.path === '/v1/signout').auth, 'Bearer ' + token);
+  });
+
+  test('refuses a sign-in page that is not on the assistant\'s host', async t => {
+    const url = await setup(t, (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 'abcdefghijkl', url: 'https://evil.example/signin?c=abcdefghijkl' }));
+    });
+    const response = await post(url.replace('/api/ask', '/api/ask/signin/start'), '{}');
+    assert.equal(response.status, 502);
+  });
+});
+
 describe('serial port in use', () => {
   test('finds the other pico-bay processes in a process list', () => {
     const list = [
@@ -2886,7 +3111,13 @@ describe('serial port in use', () => {
       '  107 node /Users/me/ctrlpi/pi-bay/pi-bay.js',
       '  108 node pico-bay.js',
     ].join('\n');
-    assert.deepEqual(viewer.picoBayPids(list, 108), [101, 102, 103]);
+    assert.deepEqual(viewer.picoBayPids(list, 108, 0), [101, 102, 103]);
+    const dev = [
+      '  201 node --watch --watch-path=pico-bay.js --watch-path=page.html pico-bay.js --no-open',
+      '  202 /usr/local/bin/node pico-bay.js --no-open',
+    ].join('\n');
+    assert.deepEqual(viewer.picoBayPids(dev, 202, 201), [], 'its own npm run dev watcher is not another pico-bay');
+    assert.deepEqual(viewer.picoBayPids(dev, 202, 1), [201]);
     assert.equal(viewer.otherPicoBayWarning([]), null);
     assert.match(viewer.otherPicoBayWarning([101, 102]), /Another pico-bay is running \(PID 101, 102\)/);
   });
@@ -3335,3 +3566,373 @@ async function testPhysicalInterrupt(device) {
     } finally { port.monitors.delete(monitor); }
   }
 }
+
+describe('ctrlPi agents', () => {
+  // A fake agent: scripts in memory, the scripts API with its key, write states and a run.
+  async function setup(t, { write = 'enabled' } = {}) {
+    const scripts = { 'cpu-temp.sh': 'echo 47.8\n' };
+    const seen = [];
+    let key = 'k3y';
+    const agent = http.createServer((req, res) => {
+      let data = '';
+      req.on('data', c => { data += c; });
+      req.on('end', () => {
+        const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+        seen.push(req.method + ' ' + req.url);
+        if (req.url === '/hello') return send(200, { name: 'garden' });
+        if (req.headers['api-key'] !== key) return send(401, { detail: 'bad key' });
+        const body = data ? JSON.parse(data) : {};
+        const name = decodeURIComponent(req.url.split('/').pop());
+        if (req.url === '/config/update') { if (typeof body.api_key === 'string' && body.api_key) { key = body.api_key; write = 'enabled'; } return send(200, { ok: true }); }
+        if (req.url === '/config/read') return send(200, { name: 'garden', agent: { platform: 'Pi 5 B Rev 1.1', os: 'Bookworm 64-bit', version: '0.9.53', serial: 'abc123' } });
+        if (req.url === '/script/list') return send(200, { scripts: Object.keys(scripts).sort().map(n => ({ name: n, size: scripts[n].length, modified: '2026-12-01 10:00:00' })), write });
+        if (req.url.startsWith('/script/read/')) return name in scripts ? send(200, { name, content: scripts[name] }) : send(404, { detail: 'Script not found' });
+        if (req.url.startsWith('/script/write/')) {
+          if (write !== 'enabled') return send(403, { detail: 'writes are off' });
+          if (body.remove) { delete scripts[name]; return send(200, { name, status: 'removed' }); }
+          scripts[name] = body.content;
+          return send(200, { name, size: body.content.length });
+        }
+        if (req.url.startsWith('/script/run/')) {
+          if (name === 'slow.sh') return send(504, { detail: 'timeout' });
+          if (body.args !== undefined && !Array.isArray(body.args)) return send(422, { error: [{ type: 'list_type', loc: ['body', 'args'] }] });
+          return send(200, { name, exit_code: name === 'bad.sh' ? 2 : 0, output: 'ran ' + name + (body.args ? ' ' + body.args.join(' ') : '') });
+        }
+        send(404, {});
+      });
+    });
+    await new Promise(resolve => agent.listen(0, '127.0.0.1', resolve));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pico-bay-agents-'));
+    const configFile = path.join(dir, 'pico-bay-config.json');
+    const server = viewer.createServer({ logDevices: false, logErrors: false, configFile });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(async () => {
+      server.closeAllConnections();
+      agent.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await new Promise(resolve => agent.close(resolve));
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const call = async (method, url, body, raw) => {
+      const response = await fetch(base + url, { method, headers: raw ? {} : { 'Content-Type': 'application/json' },
+        body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body) });
+      return { status: response.status, body: await response.json() };
+    };
+    return { call, base, scripts, seen, dir, configFile, port: agent.address().port };
+  }
+
+  test('adds an agent once its key works, and keeps the key out of the page', async t => {
+    const { call, dir, port, configFile } = await setup(t);
+    fs.writeFileSync(path.join(dir, 'agents-config.json'), JSON.stringify({ agents: [{ name: 'old', ip: '127.0.0.1', port, api_key: 'wrong' }, { name: 'gone', ip: '127.0.0.1', port: 1 }], other: 1 }));
+    const choices = await call('GET', '/api/agents');
+    assert.deepEqual(choices.body.agents, [{ name: 'garden', ip: '127.0.0.1', port, key: true, added: false }],
+      'only the agents that answer /hello, named by it');
+    let added = await call('POST', '/api/agents/add', { ip: '127.0.0.1', port });
+    assert.deepEqual([added.status, added.body.code], [401, 'key_needed'], 'the shared file\'s key is refused');
+    added = await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' });
+    assert.equal(added.status, 200);
+    assert.equal(added.body.dev, 'agent:127.0.0.1:' + port);
+    assert.equal(added.body.label, 'garden');
+    assert.equal(added.body.platform, 'Pi 5 B Rev 1.1');
+    const devices = await call('GET', '/api/devices');
+    assert.equal(devices.body.agents.length, 1);
+    assert.doesNotMatch(JSON.stringify(devices.body) + JSON.stringify((await call('GET', '/api/agents')).body), /k3y/, 'no key in any answer');
+    const shared = JSON.parse(fs.readFileSync(path.join(dir, 'agents-config.json'), 'utf8'));
+    assert.equal(shared.other, 1, 'the rest of the shared file is kept');
+    assert.deepEqual([shared.agents.length, shared.agents[0].name, shared.agents[0].api_key, shared.agents[0].key_set], [2, 'garden', 'k3y', true]);
+    assert.equal(JSON.parse(fs.readFileSync(configFile, 'utf8')).agents[0].api_key, 'k3y');
+    assert.equal((await call('POST', '/api/agents/remove?dev=' + encodeURIComponent(added.body.dev))).status, 200);
+    assert.equal((await call('GET', '/api/devices')).body.agents.length, 0);
+  });
+
+  test('lists, reads, writes, renames, deletes and runs scripts', async t => {
+    const { call, scripts, port } = await setup(t);
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    const list = await call('GET', '/api/files' + q);
+    assert.deepEqual(list.body.files.map(f => [f.path, f.size, f.isDir]), [['cpu-temp.sh', 10, false]]);
+    assert.equal(list.body.write, 'enabled');
+    assert.deepEqual((await call('GET', '/api/file' + q + '&path=cpu-temp.sh')).body, { path: 'cpu-temp.sh', size: 10, binary: false, text: 'echo 47.8\n' });
+    assert.equal((await call('PUT', '/api/file' + q + '&path=hum.py', undefined, 'print(40)\n')).status, 200);
+    assert.equal(scripts['hum.py'], 'print(40)\n');
+    assert.equal((await call('POST', '/api/rename' + q + '&path=hum.py&to=humidity.py')).status, 200);
+    assert.deepEqual(Object.keys(scripts).sort(), ['cpu-temp.sh', 'humidity.py']);
+    assert.equal((await call('POST', '/api/rename' + q + '&path=humidity.py&to=cpu-temp.sh')).status, 409);
+    assert.equal((await call('POST', '/api/touch' + q + '&path=new.sh')).status, 200);
+    assert.equal((await call('DELETE', '/api/file' + q + '&path=new.sh')).status, 200);
+    assert.equal('new.sh' in scripts, false);
+    for (const bad of ['lib/a.py', '.hidden', '-x.sh', 'x'.repeat(33)]) {
+      assert.equal((await call('PUT', '/api/file' + q + '&path=' + encodeURIComponent(bad), undefined, 'x')).status, 400, bad);
+    }
+    assert.equal((await call('POST', '/api/mkdir' + q + '&path=lib')).status, 400, 'no folders');
+    assert.deepEqual((await call('POST', '/api/run' + q + '&path=cpu-temp.sh&args=a1%20b2')).body, { out: 'ran cpu-temp.sh a1 b2\n', err: '', exit_code: 0 });
+    assert.deepEqual((await call('POST', '/api/run' + q + '&path=bad.sh')).body, { out: 'ran bad.sh\n', err: 'Exit code 2\n', exit_code: 2 });
+    assert.match((await call('POST', '/api/run' + q + '&path=slow.sh')).body.err, /stopped after 15 s/);
+    assert.equal((await call('POST', '/api/run' + q + '&path=cpu-temp.sh&args=' + encodeURIComponent('a;rm'))).status, 400);
+    assert.equal((await call('GET', '/api/file' + q + '&path=missing.py')).status, 404);
+  });
+
+  test('explains refused writes and an unknown agent', async t => {
+    const { call, port } = await setup(t, { write: 'default_key' });
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    assert.equal((await call('GET', '/api/devices')).body.agents[0].readOnly, true);
+    const refused = await call('PUT', '/api/file' + q + '&path=a.py', undefined, 'x');
+    assert.equal(refused.status, 403);
+    assert.match(refused.body.error, /API key from the default/);
+    assert.equal((await call('GET', '/api/files?dev=agent%3A127.0.0.1%3A1')).status, 404);
+    assert.equal((await call('POST', '/api/agents/add', { ip: 'garden.local', port })).status, 400);
+  });
+
+  test('changes the key of an agent on the default key, here and in the shared file', async t => {
+    const { call, dir, port } = await setup(t, { write: 'default_key' });
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    assert.equal((await call('POST', '/api/agents/key' + q, { key: 'your-secret-key' })).status, 400);
+    assert.equal((await call('POST', '/api/agents/key' + q, { key: 'has space' })).status, 400);
+    assert.equal((await call('POST', '/api/agents/key' + q, { key: 'k3y' })).status, 400, 'the current key');
+    const changed = await call('POST', '/api/agents/key' + q, { key: 'N3w-key!' });
+    assert.equal(changed.status, 200);
+    assert.deepEqual([changed.body.write, changed.body.readOnly, 'api_key' in changed.body], ['enabled', false, false]);
+    assert.equal((await call('GET', '/api/files' + q)).status, 200, 'the new key is used from now on');
+    const shared = JSON.parse(fs.readFileSync(path.join(dir, 'agents-config.json'), 'utf8'));
+    assert.equal(shared.agents[0].api_key, 'N3w-key!');
+    assert.equal((await call('POST', '/api/agents/key?dev=agent%3A127.0.0.1%3A1', { key: 'abc' })).status, 404);
+  });
+
+  test('downloads, restores and deletes all scripts as a ZIP', async t => {
+    const { call, base, scripts, port } = await setup(t);
+    scripts['write.lock'] = '';
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    const zip = await fetch(base + '/api/zip' + q);
+    assert.equal(zip.status, 200);
+    assert.match(zip.headers.get('content-disposition'), /garden_scripts_\d{4}-\d{2}-\d{2}\.zip/);
+    const entries = viewer.parseRestoreZip(Buffer.from(await zip.arrayBuffer()));
+    assert.deepEqual(entries.map(e => [e.path, e.content.toString()]), [['cpu-temp.sh', 'echo 47.8\n'], ['write.lock', '']]);
+    const cleaned = await call('POST', '/api/clean' + q);
+    assert.deepEqual(cleaned.body.files, ['cpu-temp.sh'], 'Delete all leaves write.lock alone');
+    const restore = async files => (await fetch(base + '/api/restore' + q, { method: 'POST',
+      body: viewer.createZipBuffer(files.map(([p, c]) => ({ path: p, content: Buffer.from(c) }))) }));
+    let r = await restore([['a.py', 'x = 1\n'], ['lib/b.py', 'y']]);
+    assert.equal(r.status, 400, 'a subfolder is refused before anything is written');
+    assert.equal('a.py' in scripts, false);
+    r = await restore([['a.py', 'x = 1\n'], ['c.sh', 'echo hi\n']]);
+    assert.deepEqual((await r.json()).files, ['a.py', 'c.sh']);
+    assert.equal(scripts['c.sh'], 'echo hi\n');
+  });
+
+  test('checks an agent with /hello: ok while it answers, a 502 naming it once it is offline', async t => {
+    const { call, seen, port, configFile } = await setup(t);
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    seen.length = 0;
+    assert.deepEqual(await call('GET', '/api/agents/check' + q), { status: 200, body: { ok: true } });
+    assert.deepEqual(seen, ['GET /hello']);
+    assert.equal((await call('GET', '/api/agents/check?dev=agent%3A127.0.0.1%3A1')).status, 404);
+    // The same agent, moved to a port where nothing listens.
+    const own = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    const closed = http.createServer();
+    await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
+    const deadPort = closed.address().port;
+    await new Promise(resolve => closed.close(resolve));
+    own.agents[0].port = deadPort;
+    fs.writeFileSync(configFile, JSON.stringify(own));
+    const started = Date.now();
+    const offline = await call('GET', '/api/agents/check?dev=' + encodeURIComponent('agent:127.0.0.1:' + deadPort));
+    assert.equal(offline.status, 502);
+    assert.equal(offline.body.error, 'The agent does not answer at 127.0.0.1:' + deadPort);
+    assert.ok(Date.now() - started < 3000, 'answers within the 2 s check');
+  });
+});
+
+describe('page: agents, run arguments and console per board', () => {
+  const vm = require('node:vm');
+  const html = fs.readFileSync(path.join(PROJECT_DIR, 'page.html'), 'utf8');
+  // The page's source from one marker up to (not including) the next.
+  const slice = (from, to) => {
+    const start = html.indexOf(from);
+    const end = html.indexOf(to, start + from.length);
+    assert.ok(start >= 0 && end > start, 'markers found: ' + from + ' / ' + to);
+    return html.slice(start, end);
+  };
+  const isAgentDevice = d => !!d && d.folder === 'agent';
+  const askBoardKeySource = slice('  function askBoardKey(', '\n  }\n') + '\n  }\n';
+
+  test('an agent is checked before it opens, and a failed check keeps the open device', () => {
+    const body = slice('  async function selectDev(', '\n  }\n');
+    const check = body.indexOf('await checkAgent(dev)');
+    assert.ok(check > 0, 'selectDev checks an agent');
+    assert.ok(check < body.indexOf('switchConsole(curDev, dev)') && check < body.indexOf('curDev = dev'),
+      'before anything switches');
+    assert.match(body, /if \(offline\) \{ renderPills\(\); toast\(nextDevice\.label \+ ': ' \+ offline, true\); return false; \}/);
+    assert.match(slice('  async function loadDevices(', '\n  }\n'), /if \(!agentsChecked\) \{ agentsChecked = true; checkAllAgents\(\); \}/,
+      'every agent is checked once the page has loaded');
+    assert.match(html, /\(agentOffline\[d\.dev\] \? ' bad' : ''\)/, 'an offline agent\'s pill is red');
+  });
+
+  test('a run, an assistant run and a reset open the console before the board starts', () => {
+    for (const fn of ['async function runFile(', 'async function runAskFile(', 'async function doReset(']) {
+      const body = slice(fn, '\n  }\n');
+      const opened = body.indexOf('openConsole(true)');
+      assert.ok(opened > 0, fn + ' opens the console');
+      assert.ok(opened < body.indexOf("api('/api/"), fn + ' opens it before the call');
+    }
+  });
+
+  test('an assistant run still going after the wait is left running, with its output so far', async () => {
+    const source = slice('  var ASK_RUN_WAIT_MS = ', '\n  }\n') + '\n  }\n';
+    assert.match(source, /var ASK_RUN_WAIT_MS = 15000;/);
+    const run = (device, answer) => {
+      const calls = [];
+      const context = vm.createContext({
+        isAgentDevice, currentDevice: () => device, agentRunOk: async () => true, openConsole: () => {},
+        hideFixButton: () => {}, conWrite: () => {}, conOut: { textContent: '' }, askRunning: false,
+        setTimeout, clearTimeout, Promise,
+        api: (url) => { calls.push(url); return answer(context); },
+      });
+      vm.runInContext(source.replace('= 15000;', '= 30;'), context);
+      return { context, calls, result: context.runAskFile('main.py') };
+    };
+    // A server: output arrives, the run never ends.
+    const server = run({ dev: '/dev/a' }, (c) => { c.askRunOut += 'Server IP: 10.0.0.5'; return new Promise(() => {}); });
+    const out = await server.result;
+    assert.match(out, /^Server IP: 10\.0\.0\.5\n\[still running after 0\.03 s, left running: /);
+    assert.match(out, /Do not read or run on the board again for this question\.\]\n$/);
+    assert.equal(server.context.askRunning, false, 'the assistant\'s Stop no longer interrupts it');
+    assert.equal(server.context.askRunOut, null);
+    // A run that ends in time answers as before; an agent is always waited for.
+    assert.equal(await run({ dev: '/dev/a' }, () => Promise.resolve({ out: 'done\n', err: '' })).result, 'done\n');
+    const agent = run({ folder: 'agent', dev: 'agent:1' }, () => new Promise(r => setTimeout(r, 80, { out: 'slow\n', err: '' })));
+    assert.equal(await agent.result, 'slow\n');
+  });
+
+  test('the question log opens at its newest answer when shown or resized, unless scrolled up', () => {
+    const source = slice('  var askAtEnd = true;', '.observe(askLog);') + '.observe(askLog);';
+    let scroll, resize;
+    const askLog = { scrollTop: 0, scrollHeight: 900, clientHeight: 0,
+      addEventListener: (ev, fn) => { if (ev === 'scroll') scroll = fn; } };
+    const context = vm.createContext({ askLog, window: { ResizeObserver: true },
+      ResizeObserver: function (fn) { resize = fn; this.observe = () => {}; } });
+    vm.runInContext(source, context);
+    resize();
+    assert.equal(askLog.scrollTop, 0, 'hidden: nothing to scroll');
+    askLog.clientHeight = 300;
+    resize();
+    assert.equal(askLog.scrollTop, 900, 'shown: at the end');
+    askLog.scrollTop = 100;
+    scroll();
+    askLog.clientHeight = 400;
+    resize();
+    assert.equal(askLog.scrollTop, 100, 'scrolled up: left where the user is');
+    askLog.scrollTop = 500;
+    scroll();
+    resize();
+    assert.equal(askLog.scrollTop, 900, 'back at the end: kept there');
+  });
+
+  test('the question history key: an agent by serial (else dev), a board by uid (else dev)', () => {
+    const context = vm.createContext({ isAgentDevice });
+    vm.runInContext(askBoardKeySource, context);
+    assert.equal(context.askBoardKey(null), null);
+    assert.equal(context.askBoardKey({ folder: 'agent', dev: 'agent:1.2.3.4:8314', agent: { serial: 'abc' } }), 'agent:abc');
+    assert.equal(context.askBoardKey({ folder: 'agent', dev: 'agent:1.2.3.4:8314', agent: {} }), 'agent:agent:1.2.3.4:8314');
+    assert.equal(context.askBoardKey({ dev: '/dev/cu.usbmodem1', uid: 'e660' }), 'board:e660');
+    assert.equal(context.askBoardKey({ dev: '/dev/cu.usbmodem1' }), 'dev:/dev/cu.usbmodem1');
+  });
+
+  test('Run arguments stick per device and file, clear, and keep the 100 most recent', () => {
+    const store = {};
+    const context = vm.createContext({
+      isAgentDevice, curDev: '/dev/a', device: { dev: '/dev/a', uid: 'u1' },
+      localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } },
+      document: { getElementById: () => ({}) },
+      showRunArgs: () => {},
+    });
+    context.currentDevice = () => context.device;
+    vm.runInContext(askBoardKeySource + slice('  var RUN_ARGS_RE', '  function showRunArgs('), context);
+    assert.ok(context.RUN_ARGS_RE.test('25 fast') && !context.RUN_ARGS_RE.test('a;b') && !context.RUN_ARGS_RE.test(' 25'));
+    context.setRunArgs('code.py', '25 fast');
+    assert.equal(context.runArgsFor('code.py'), '25 fast');
+    assert.equal(context.runArgsFor('other.py'), '', 'another file has none');
+    assert.deepEqual(JSON.parse(store['pico-bay-run-args']), { 'board:u1|code.py': '25 fast' });
+    context.device = { dev: '/dev/b', uid: 'u2' };
+    assert.equal(context.runArgsFor('code.py'), '', 'another board has none');
+    context.device = { dev: '/dev/a', uid: 'u1' };
+    context.setRunArgs('code.py', '');
+    assert.equal(context.runArgsFor('code.py'), '', 'cleared');
+    for (let i = 0; i < 105; i++) context.setRunArgs('f' + i + '.py', 'x' + i);
+    const kept = Object.keys(JSON.parse(store['pico-bay-run-args']));
+    assert.equal(kept.length, 100);
+    assert.ok(!kept.includes('board:u1|f0.py') && kept.includes('board:u1|f104.py'), 'the oldest go first');
+  });
+
+  test('the console keeps each board\'s output apart, and writes to a board that is not shown', () => {
+    const node = text => ({ text });
+    const conOut = { nodes: [], scrollTop: 0, scrollHeight: 0,
+      get childNodes() { return this.nodes; },
+      set textContent(v) { this.nodes = v ? [node(v)] : []; },
+      appendChild(n) { this.nodes.push(n); } };
+    let fixShown = null;
+    const context = vm.createContext({
+      conOut, fixState: null, consoleControlBuffer: '', curDev: '/dev/a',
+      conWrite: (type, text) => conOut.appendChild(node(text)),
+      showFixButton: (p, o) => { fixShown = p; }, hideFixButton: () => { fixShown = null; },
+      document: { createElement: () => ({}) },
+    });
+    vm.runInContext(slice('  var conLogs = {};', '  function conWriteTo(') +
+      slice('  function conWriteTo(', '\n  }\n') + '\n  }\n', context);
+    context.conWriteTo('/dev/a', 'out', 'from a');
+    context.conWriteTo('/dev/b', 'out', 'from b');
+    assert.deepEqual(conOut.nodes.map(n => n.text), ['from a'], 'b\'s output waits for b');
+    context.fixState = { path: 'main.py', output: 'boom' };
+    context.switchConsole('/dev/a', '/dev/b'); context.curDev = '/dev/b';
+    assert.deepEqual(conOut.nodes.map(n => n.textContent || n.text), ['from b']);
+    assert.equal(fixShown, null, 'Fix this belongs to a');
+    context.switchConsole('/dev/b', '/dev/a'); context.curDev = '/dev/a';
+    assert.deepEqual(conOut.nodes.map(n => n.text), ['from a']);
+    assert.equal(fixShown, 'main.py', 'a\'s Fix this comes back');
+  });
+
+  test('tokens show as in / out', () => {
+    const run = data => {
+      const context = vm.createContext({ data, item: {} });
+      vm.runInContext(slice('        var tIn = Number(data.tokens_in)', '        item.files ='), context);
+      return context.item.meta;
+    };
+    assert.equal(run({ model: 'm', tokens_in: 1184, tokens_out: 100, seconds: 2.1 }), 'm · 1,184 / 100 tokens · 2.1 s');
+    assert.equal(run({ model: 'm' }), 'm', 'no tokens, no token part');
+  });
+
+  test('an agent: platform in the title, its menu items, greyed buttons and Change key', () => {
+    assert.match(html, /firmwareLabel: 'ctrlPi agent' \+ \(a\.platform \? ' on ' \+ a\.platform : ''\)/);
+    // Restore from ZIP and Delete all files work on an agent's flat folder; New folder does not.
+    assert.match(html, /class="[^"]*\bagent-ok\b[^"]*" onclick="pickRestore\(\)"/);
+    assert.match(html, /class="[^"]*\bagent-ok\b[^"]*" onclick="doClean\(\)"/);
+    assert.match(html, /class="[^"]*\bno-agent\b[^"]*" onclick="newFolder\(\)"/);
+    assert.match(html, /if \(folderSelected && !\(agentSelected && el\.classList\.contains\('agent-ok'\)\)\) el\.disabled = true;/);
+    // On a read-only agent Edit, Rename and Delete show greyed with the reason; Move never shows.
+    assert.match(html, /\.btn\.locked \{ opacity: 0\.45; cursor: not-allowed; \}/);
+    assert.match(html, /\['edit-btn', 'rename-btn', 'del-btn'\]\.forEach[\s\S]{0,120}classList\.toggle\('locked', lockedAgent\)/);
+    assert.match(html, /getElementById\('movewrap'\)\.style\.display = writable && !agentRun/);
+    // Change key: under the default-key hint, red, no frame.
+    assert.match(html, /'Read-only: the agent still uses the default API key' \+\s*'<button type="button" class="key-change" onclick="changeAgentKey\(\)">/);
+    assert.match(html, /#upload-hint \.key-change \{[^}]*border: 0;/);
+    assert.match(html, /async function changeAgentKey\(\)[\s\S]{0,900}'\/api\/agents\/key\?dev='/);
+  });
+
+  test('the question panel hides only while the selected device has no files', () => {
+    assert.match(html, /#main\.bootsel-mode ~ #ask \{ display: none; \}/);
+    assert.doesNotMatch(html, /#main\.welcome-mode ~ #ask/);
+  });
+
+  test('no local folder code is left', () => {
+    const server = fs.readFileSync(path.join(PROJECT_DIR, 'pico-bay.js'), 'utf8');
+    for (const name of ['localFolders', 'serverFolders', 'isLocalFolder', 'folder-dialog', 'add-folder-btn', '/api/folders', 'showDirectoryPicker', 'indexedDB']) {
+      assert.ok(!html.includes(name), 'page.html: ' + name);
+      assert.ok(!server.includes(name), 'pico-bay.js: ' + name);
+    }
+    for (const name of ['listFolders', 'folderTarget', 'listFolderFiles']) assert.equal(viewer[name], undefined, name);
+  });
+});

@@ -503,11 +503,12 @@ function psList() {
   } catch { return ''; }
 }
 // The other pico-bay processes in a process list: node running pico-bay or pico-bay.js.
-function picoBayPids(text, selfPid = process.pid) {
+// The parent is left out too: under `npm run dev` it is the `node --watch` process that runs this one.
+function picoBayPids(text, selfPid = process.pid, parentPid = process.ppid) {
   const pids = [];
   for (const line of String(text || '').split('\n')) {
     const match = /^\s*(\d+)\s+(.*)$/.exec(line);
-    if (!match || Number(match[1]) === selfPid) continue;
+    if (!match || Number(match[1]) === selfPid || Number(match[1]) === parentPid) continue;
     const argv = match[2];
     if (/^(?:\S*\/)?node(?:\.exe)?\s/.test(argv) && /[/\s]pico-bay(?:\.js)?(?:\s|$)/.test(argv)) pids.push(Number(match[1]));
   }
@@ -636,6 +637,7 @@ class PicoPort {
     this.probePromise = null; // coalesces overlapping hot-plug polls
     this.busy = false;
     this.halted = false;    // true while the board sits in the raw REPL
+    this.stopped = false;   // true while it waits at >>> for a watching page (see _release)
     this.idleTimer = null;
   }
 
@@ -1132,7 +1134,15 @@ class PicoPort {
     this.inCommand = false;
     this.capture = null;
     this.rx = '';
-    if (this.halted) { await this._resume(); this.halted = false; }
+    if (this.halted && !force && this.monitors.size > 0) {
+      // A page is watching the console: leave the raw REPL and stay at >>>, so the board's own
+      // program does not restart after every run or file operation. It restarts when the last
+      // console leaves (removeMonitor), on a reset, or when Pico Bay exits (shutdown).
+      try { await this.write(CTRL_B); } catch { /* port already gone */ }
+      this.halted = false;
+      this.stopped = true;
+    }
+    if (this.halted) { await this._resume(); this.halted = false; this.stopped = false; }
     // Reopening USB-UART adapters can toggle DTR/RTS and knock an ESP32 out
     // of download mode. Keep its identified ROM session open until install,
     // disconnect, shutdown, or an explicit release.
@@ -1156,6 +1166,14 @@ class PicoPort {
   // Unsubscribes, and closes the port when nothing else needs it.
   removeMonitor(fn) {
     this.monitors.delete(fn);
+    if (this.monitors.size === 0 && this.stopped) {
+      // The last console left (another board picked, the page closed): the program starts again.
+      this.chain = this.chain.then(async () => {
+        if (this.stopped && this.monitors.size === 0 && !this.halted) { await this._resume(); this.stopped = false; }
+        if (this.monitors.size === 0 && !this.busy && !this.halted) this._close();
+      }).catch(() => {});
+      return;
+    }
     if (this.monitors.size === 0 && !this.busy && !this.halted && this.info?.bootloader !== 'esp-rom' &&
         Date.now() >= (this.rebootingUntil || 0)) this._close();
   }
@@ -3026,6 +3044,8 @@ async function renamePath(dev, from, to) {
 // Runs a board file as __main__, or one console line, streaming its output to the
 // console. A file that defines read() is called and its result printed as JSON;
 // top-level code with a `return` is wrapped in a function so it still runs.
+const RUN_ARGS_RE = /^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/;
+
 async function runPython(dev, options = {}) {
   const info = await probe(dev);
   // Exactly one of a file path or a code line, and only when the firmware allows it.
@@ -3042,15 +3062,21 @@ async function runPython(dev, options = {}) {
     const file = cleanPath(options.path);
     if (!file) throw new Error('Bad path');
     const pyFilePath = pyStr(file);
+    // Arguments (letters and digits) go to sys.argv and to read(*args), as a ctrlPi sensor script takes them.
+    const args = String(options.args || '').trim();
+    if (args && !RUN_ARGS_RE.test(args)) throw httpError(400, 'Arguments are letters and digits, separated by spaces.');
+    const argList = args ? args.split(' ') : [];
     // Board-side: exec the file as __main__, call read() if it defines one, and print any
     // result as JSON (repr when it is not JSON-serializable).
-    code = `_g = {'__name__': '__main__'}\n` +
+    code = `_args = [${argList.map(pyStr).join(', ')}]\n` +
+      (argList.length ? `import sys\ntry:\n    sys.argv[:] = [${pyFilePath}] + _args\nexcept Exception:\n    pass\n` : '') +
+      `_g = {'__name__': '__main__'}\n` +
       `_src = open(${pyFilePath}).read()\n` +
       `_res = None\n` +
       `try:\n` +
       `    exec(_src, _g)\n` +
       `    if 'read' in _g and callable(_g['read']):\n` +
-      `        _res = _g['read']()\n` +
+      `        _res = _g['read'](*_args)\n` +
       `except SyntaxError:\n` +
       `    _wrapped = 'def __run__():\\n' + '\\n'.join('    ' + l for l in _src.splitlines()) + '\\n_res = __run__()'\n` +
       `    exec(_wrapped, _g)\n` +
@@ -3061,7 +3087,7 @@ async function runPython(dev, options = {}) {
       `        print(json.dumps(_res))\n` +
       `    except Exception:\n` +
       `        print(repr(_res))\n`;
-    banner = '>>> run ' + file + '\n';
+    banner = '>>> run ' + file + (args ? ' ' + args : '') + '\n';
   } else {
     code = String(options.code);
     banner = '>>> ' + code.split('\n')[0] + '\n';
@@ -3312,6 +3338,63 @@ const sendJSON = (res, code, obj) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
 };
+
+// The question panel's answers come from api.ctrlpi.com; PICO_ASK_URL points it elsewhere (tests).
+const ASK_URL = 'https://api.ctrlpi.com/v1/ask';
+
+// The assistant's other routes (quota, sign-in) live beside /v1/ask.
+function askApiUrl(route) {
+  return new URL(process.env.PICO_ASK_URL || ASK_URL).origin + route;
+}
+
+// The client key api.ctrlpi.com issued to this installation, kept in pico-bay-config.json as
+// ask.client_key: free questions are counted by it (and by IP).
+function askClientKey(file) {
+  const key = loadOwnConfig(file).ask?.client_key;
+  return typeof key === 'string' ? key : '';
+}
+
+function saveAskClientKey(file, key) {
+  const own = loadOwnConfig(file);
+  own.ask = { ...(own.ask && typeof own.ask === 'object' ? own.ask : {}), client_key: key };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(own, null, 4));
+}
+
+// A sign-in token the page sends (each browser keeps its own), or ''.
+function askToken(req) {
+  const token = String(req.headers['x-ask-token'] || '');
+  return /^[A-Za-z0-9_-]{10,100}$/.test(token) ? token : '';
+}
+
+// POSTs body to the assistant's url with the client key and sign-in token. Answers { status, body }:
+// the service's own answer, or a 502 when it cannot be reached.
+async function callAskApi(url, body, { key = '', token = '', timeout = 20000, signal = null } = {}) {
+  try {
+    const headers = { 'Content-Type': 'application/json', 'User-Agent': 'pico-bay/' + VERSION };
+    if (key) headers['X-Client-Key'] = key;
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const response = await fetch(url, {
+      method: 'POST', headers, body: JSON.stringify(body || {}),
+      // AbortSignal.any is Node 20.3+; without it only the timeout applies.
+      signal: signal && AbortSignal.any ? AbortSignal.any([AbortSignal.timeout(timeout), signal]) : AbortSignal.timeout(timeout),
+    });
+    let answer = null;
+    try { answer = await response.json(); } catch { /* not JSON */ }
+    if (!answer || typeof answer !== 'object') answer = { error: 'The assistant answered with HTTP ' + response.status + '.' };
+    return { status: response.status, body: answer };
+  } catch (e) {
+    const timedOut = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    return { status: 502, body: { error: timedOut ? 'The assistant took too long to answer.' : 'The assistant could not be reached. Check the internet connection.' } };
+  }
+}
+
+// Forwards one question (and the earlier ones in the panel) to the ask service.
+function askQuestion(question, history, file = null, auth = {}, extra = {}) {
+  return callAskApi(process.env.PICO_ASK_URL || ASK_URL,
+    { question, history, ...(file ? { file } : {}), ...extra, source: 'pico-bay', client: 'pico-bay ' + VERSION },
+    { ...auth, timeout: 120000 });
+}
 
 // The whole request body, refused past `limit` bytes.
 function readBody(req, limit = 8 * 1024 * 1024) {
@@ -4420,6 +4503,344 @@ function httpError(status, message) {
   return error;
 }
 
+// ── ctrlPi agents over the network: their scripts/ folder ──────────────────
+// An agent (Raspberry Pi, Pico W, Pico 2 W, ESP32 running the ctrlPi API) is one more device,
+// like a folder: its scripts/ folder through /script/list, /script/read, /script/write and
+// /script/run, with its Api-Key. Added agents are kept in this file's own config (agents);
+// the shared agents-config.json beside it is read for known agents and gets a new or
+// repaired entry once its key works. The key never goes to the page.
+const AGENT_PORT = 8314;
+const AGENT_SCRIPT_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/;   // the agents' own script name rule
+const agentWriteState = new Map();   // dev -> the last /script/list write field
+
+function sharedAgentsFile(file) { return path.join(path.dirname(file), 'agents-config.json'); }
+
+function sharedAgents(file) {
+  try {
+    const list = JSON.parse(fs.readFileSync(sharedAgentsFile(file), 'utf8')).agents;
+    return Array.isArray(list) ? list.filter(a => a && typeof a.ip === 'string' && a.ip) : [];
+  } catch { return []; }
+}
+
+// Adds or repairs one entry of the shared file, matched by name or by ip and port; only its
+// agents key is written, the rest of the file is kept.
+function saveSharedAgent(file, entry) {
+  const target = sharedAgentsFile(file);
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(target, 'utf8')) || {}; } catch { all = {}; }
+  if (typeof all !== 'object' || Array.isArray(all)) all = {};
+  const list = Array.isArray(all.agents) ? all.agents : [];
+  const at = list.findIndex(a => a && (a.name === entry.name || (a.ip === entry.ip && Number(a.port || AGENT_PORT) === entry.port)));
+  const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const next = { ...(at >= 0 ? list[at] : {}), name: entry.name, ip: entry.ip, port: entry.port, api_key: entry.api_key, key_set: true, updated_at: stamp };
+  if (at >= 0) list[at] = next; else list.push(next);
+  all.agents = list;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, JSON.stringify(all, null, 4));
+}
+
+function ownAgents(file) {
+  const list = loadOwnConfig(file).agents;
+  return Array.isArray(list) ? list.filter(a => a && typeof a.ip === 'string' && Number.isInteger(a.port)) : [];
+}
+
+function saveOwnAgents(file, list) {
+  const own = loadOwnConfig(file);
+  own.agents = list;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(own, null, 4));
+}
+
+// How long the page's check of an agent waits for its /hello.
+const AGENT_CHECK_MS = 2000;
+
+function agentDev(agent) { return 'agent:' + agent.ip + ':' + agent.port; }
+
+// The added agents as devices for the page (no keys).
+function listAgentDevices(file) {
+  return ownAgents(file).map(a => {
+    const dev = agentDev(a);
+    const write = agentWriteState.get(dev);
+    return { dev, label: a.name || a.ip, ip: a.ip, port: a.port, platform: a.platform || '', os: a.os || '',
+      version: a.version || '', serial: a.serial || '', readOnly: !!write && write !== 'enabled', write: write || '' };
+  });
+}
+
+// One call to an agent: { status, data }, or a 502 error when it does not answer.
+async function agentCall(agent, method, route, body, timeout = 10000) {
+  const headers = { 'Api-Key': String(agent.api_key || '') };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  let response;
+  try {
+    response = await fetch('http://' + agent.ip + ':' + agent.port + route, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeout),
+    });
+  } catch (e) {
+    throw httpError(502, e && e.name === 'TimeoutError' && timeout > 10000
+      ? 'The agent did not answer within ' + Math.round(timeout / 1000) + ' s'
+      : 'The agent does not answer at ' + agent.ip + ':' + agent.port);
+  }
+  let data = null;
+  try { data = await response.json(); } catch { data = null; }
+  return { status: response.status, data: data && typeof data === 'object' ? data : {} };
+}
+
+// An agent's answer as an error for the page, in plain words.
+function agentError(status, data, agent) {
+  const said = String(data.detail || data.error || '').slice(0, 200);
+  if (status === 401) return httpError(401, 'The agent refused the key. Check its API key.');
+  if (status === 403) {
+    const write = agentWriteState.get(agentDev(agent));
+    return httpError(403, write === 'default_key' ? 'Change the agent\'s API key from the default to edit its scripts.'
+      : write === 'locked' ? 'Scripts are locked on the device (scripts/write.lock).' : said || 'The agent refused the change.');
+  }
+  if (status === 404) return httpError(404, said || 'Not found');
+  if (status === 504) return httpError(504, 'The script was stopped after 15 s.');
+  return httpError(status >= 400 ? status : 502, said || 'The agent answered with HTTP ' + status);
+}
+
+// This machine's LAN address: a UDP socket "connected" to 8.8.8.8 (nothing is sent), else the
+// first non-internal IPv4 interface; '' when there is none.
+function lanIPv4() {
+  return new Promise(resolve => {
+    const fallback = () => {
+      for (const list of Object.values(os.networkInterfaces())) {
+        for (const a of list || []) if (a.family === 'IPv4' && !a.internal) return a.address;
+      }
+      return '';
+    };
+    try {
+      const socket = require('dgram').createSocket('udp4');
+      socket.on('error', () => { socket.close(); resolve(fallback()); });
+      socket.connect(80, '8.8.8.8', () => {
+        let address = '';
+        try { address = socket.address().address; } catch { address = ''; }
+        socket.close();
+        resolve(address && address !== '0.0.0.0' ? address : fallback());
+      });
+    } catch { resolve(fallback()); }
+  });
+}
+
+// An agent's /hello name, or null when nothing answers within 1.5 s.
+async function agentHello(ip, port) {
+  try {
+    const response = await fetch('http://' + ip + ':' + port + '/hello', { signal: AbortSignal.timeout(1500) });
+    const data = await response.json();
+    return response.ok && data && typeof data.name === 'string' ? data.name : null;
+  } catch { return null; }
+}
+
+// Probes the addresses with 48 workers, each taking the next one (as pi-bay's scan does), and
+// keeps those that answer /hello, named by it: [{ name, ip, port }].
+async function liveAgents(addresses) {
+  const live = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < addresses.length) {
+      const a = addresses[next++];
+      const name = await agentHello(a.ip, a.port);
+      if (name !== null) live.push({ name, ip: a.ip, port: a.port });
+    }
+  };
+  await Promise.all(Array.from({ length: 48 }, worker));
+  return live.sort((x, y) => x.ip.localeCompare(y.ip, undefined, { numeric: true }) || x.port - y.port);
+}
+
+// The agents to pick from, only those that answer /hello now: the shared file's and the added
+// ones, plus, with scan, every host of the local /24 on 8314.
+async function agentChoices(file, scan) {
+  const known = new Map();
+  for (const a of sharedAgents(file)) {
+    const port = Number(a.port) || AGENT_PORT;
+    known.set(a.ip + ':' + port, { ip: a.ip, port, key: !!a.api_key, added: false });
+  }
+  for (const a of ownAgents(file)) {
+    const port = Number(a.port) || AGENT_PORT;
+    known.set(a.ip + ':' + port, { ip: a.ip, port, key: true, added: true });
+  }
+  const addresses = new Map(known);
+  if (scan) {
+    const prefix = /^(\d+\.\d+\.\d+)\.\d+$/.exec(await lanIPv4());
+    if (prefix) for (let i = 1; i < 255; i++) {
+      const ip = prefix[1] + '.' + i;
+      if (!addresses.has(ip + ':' + AGENT_PORT)) addresses.set(ip + ':' + AGENT_PORT, { ip, port: AGENT_PORT });
+    }
+  }
+  return (await liveAgents([...addresses.values()])).map(a => {
+    const k = known.get(a.ip + ':' + a.port);
+    return { name: a.name, ip: a.ip, port: a.port, key: !!k?.key, added: !!k?.added };
+  });
+}
+
+// Adds an agent once its key works: the typed key, else the one the shared file or this
+// config holds. Answers 401 { code: 'key_needed' } when there is none or it is refused.
+async function addAgent(file, input) {
+  const ip = String(input.ip || '').trim();
+  const port = Number(input.port) || AGENT_PORT;
+  if (!net.isIPv4(ip) || port < 1 || port > 65535) throw httpError(400, 'Give the agent\'s IPv4 address and port.');
+  const known = [...ownAgents(file), ...sharedAgents(file)].find(a => a.ip === ip && (Number(a.port) || AGENT_PORT) === port);
+  const key = typeof input.key === 'string' && input.key.trim() ? input.key.trim() : String(known?.api_key || '');
+  const keyError = () => Object.assign(httpError(401, key ? 'The agent refused this key.' : 'Enter the agent\'s API key.'), { code: 'key_needed' });
+  if (!key) throw keyError();
+  const agent = { ip, port, api_key: key };
+  const list = await agentCall(agent, 'GET', '/script/list');
+  if (list.status === 401) throw keyError();
+  if (list.status === 404) throw httpError(400, 'This agent has no scripts API. Upgrade it to 0.9.28 or newer.');
+  if (list.status !== 200) throw agentError(list.status, list.data, agent);
+  const hello = await agentCall(agent, 'GET', '/hello').catch(() => ({ data: {} }));
+  const info = (await agentCall(agent, 'GET', '/config/read').catch(() => ({ data: {} }))).data.agent || {};
+  const name = String(hello.data.name || known?.name || ip).slice(0, 64);
+  const entry = { name, ip, port, api_key: key, platform: String(info.platform || ''), os: String(info.os || ''),
+    version: String(info.version || ''), serial: String(info.serial || '') };
+  saveOwnAgents(file, [...ownAgents(file).filter(a => agentDev(a) !== agentDev(entry)), entry]);
+  agentWriteState.set(agentDev(entry), list.data.write || '');
+  try { saveSharedAgent(file, entry); } catch { /* the shared file is a convenience */ }
+  return listAgentDevices(file).find(d => d.dev === agentDev(entry));
+}
+
+// Changes an agent's API key (Change key, for an agent still on the default key, which refuses
+// script writes): POST /config/update { api_key } with the current key, then a check with the
+// new one. The new key is kept here and in the shared agents-config.json, so the other ctrlPi
+// tools follow. A key is 1 to 64 printable characters without spaces (it travels as a header).
+async function changeAgentKey(file, dev, input) {
+  const agent = ownAgents(file).find(a => agentDev(a) === dev);
+  if (!agent) throw httpError(404, 'Agent not found');
+  const key = typeof input.key === 'string' ? input.key.trim() : '';
+  if (!/^[\x21-\x7e]{1,64}$/.test(key)) throw httpError(400, 'A key is 1 to 64 letters, digits or symbols, without spaces.');
+  if (key === CTRLPI_DEFAULT_KEY) throw httpError(400, 'Choose a key other than the default your-secret-key.');
+  if (key === agent.api_key) throw httpError(400, 'That is the agent\'s current key.');
+  const update = await agentCall(agent, 'POST', '/config/update', { api_key: key });
+  if (update.status !== 200) throw agentError(update.status, update.data, agent);
+  const next = { ...agent, api_key: key };
+  const list = await agentCall(next, 'GET', '/script/list');
+  if (list.status !== 200) throw httpError(502, 'The agent did not accept the new key. Its key may now be unknown: check it on the agent.');
+  saveOwnAgents(file, ownAgents(file).map(a => agentDev(a) === dev ? next : a));
+  agentWriteState.set(dev, String(list.data.write || ''));
+  try { saveSharedAgent(file, next); } catch { /* the shared file is a convenience */ }
+  return listAgentDevices(file).find(d => d.dev === dev);
+}
+
+function removeAgent(file, dev) {
+  saveOwnAgents(file, ownAgents(file).filter(a => agentDev(a) !== dev));
+  agentWriteState.delete(dev);
+  return { ok: true };
+}
+
+// The file routes on an agent: the same paths and answers as on a board, for the flat
+// scripts/ folder. Folders, ZIP, restore, console and the board's own controls are refused.
+async function handleAgentRoute(p, q, req, res, configFile) {
+  const agent = ownAgents(configFile).find(a => agentDev(a) === q.dev);
+  if (!agent) throw httpError(404, 'Agent not found');
+  const dev = agentDev(agent);
+  const name = value => {
+    const clean = String(value || '').replace(/^\/+/, '');
+    if (!AGENT_SCRIPT_RE.test(clean)) {
+      throw httpError(400, 'An agent keeps its scripts in one folder: a bare name of up to 32 letters, digits, dots, dashes or underscores.');
+    }
+    return clean;
+  };
+  const call = async (method, route, body, timeout) => {
+    const r = await agentCall(agent, method, route, body, timeout);
+    if (r.status !== 200) throw agentError(r.status, r.data, agent);
+    return r.data;
+  };
+  const read = async file => {
+    const data = await call('GET', '/script/read/' + encodeURIComponent(file));
+    return typeof data.content === 'string' ? data.content : '';
+  };
+  if (p === '/api/files') {
+    const data = await call('GET', '/script/list');
+    agentWriteState.set(dev, String(data.write || ''));
+    const files = (Array.isArray(data.scripts) ? data.scripts : []).filter(s => s && typeof s.name === 'string').map(s => ({
+      path: s.name, name: s.name, dir: '', isDir: false, size: Number(s.size) || 0,
+      mtime: Math.floor((Date.parse(String(s.modified || '').replace(' ', 'T') + 'Z') || 0) / 1000),
+    }));
+    sendJSON(res, 200, { files, stats: null, write: String(data.write || '') });
+  } else if (p === '/api/file' && req.method === 'GET') {
+    const file = name(q.path);
+    const text = await read(file);
+    if (q.download === '1') {
+      const buf = Buffer.from(text, 'utf8');
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + file + '"',
+        'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      res.end(buf);
+      return;
+    }
+    sendJSON(res, 200, { path: file, size: Buffer.byteLength(text), binary: false, text });
+  } else if (p === '/api/file' && (req.method === 'PUT' || req.method === 'POST')) {
+    const file = name(q.path);
+    const text = asText(await readBody(req, 1024 * 1024));
+    if (text === null) throw httpError(400, 'An agent keeps text scripts only.');
+    const data = await call('POST', '/script/write/' + encodeURIComponent(file), { content: text });
+    sendJSON(res, 200, { ok: true, size: Number(data.size) || Buffer.byteLength(text) });
+  } else if (p === '/api/file' && req.method === 'DELETE') {
+    await call('POST', '/script/write/' + encodeURIComponent(name(q.path)), { remove: true });
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/touch' && req.method === 'POST') {
+    const file = name(q.path);
+    const list = await call('GET', '/script/list');
+    if ((list.scripts || []).some(s => s && s.name === file)) throw httpError(409, 'Something with that name already exists');
+    await call('POST', '/script/write/' + encodeURIComponent(file), { content: '' });
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/rename' && req.method === 'POST') {
+    const from = name(q.path), to = name(q.to);
+    const list = await call('GET', '/script/list');
+    if ((list.scripts || []).some(s => s && s.name === to)) throw httpError(409, 'Something with that name already exists');
+    await call('POST', '/script/write/' + encodeURIComponent(to), { content: await read(from) });
+    await call('POST', '/script/write/' + encodeURIComponent(from), { remove: true });
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/run' && req.method === 'POST' && q.path !== undefined) {
+    const file = name(q.path);
+    const args = String(q.args || '').trim();
+    if (args && !RUN_ARGS_RE.test(args)) throw httpError(400, 'Arguments are letters and digits, separated by spaces.');
+    // The agents take args as a list of strings (a string answers 422).
+    const r = await agentCall(agent, 'POST', '/script/run/' + encodeURIComponent(file), args ? { args: args.split(' ') } : {}, 60000);
+    if (r.status === 504) { sendJSON(res, 200, { out: '', err: 'The script was stopped after 15 s.\n', exit_code: null }); return; }
+    if (r.status !== 200) throw agentError(r.status, r.data, agent);
+    const output = typeof r.data.output === 'string' ? r.data.output : r.data.output === undefined ? '' : JSON.stringify(r.data.output);
+    const code = Number.isInteger(r.data.exit_code) ? r.data.exit_code : 0;
+    sendJSON(res, 200, { out: output && !output.endsWith('\n') ? output + '\n' : output, err: code ? 'Exit code ' + code + '\n' : '', exit_code: code });
+  } else if (p === '/api/zip' || p === '/api/download-all') {
+    const list = await call('GET', '/script/list');
+    const entries = [];
+    for (const s of Array.isArray(list.scripts) ? list.scripts : []) {
+      if (!s || typeof s.name !== 'string') continue;
+      const mtime = Math.floor((Date.parse(String(s.modified || '').replace(' ', 'T') + 'Z') || Date.now()) / 1000);
+      entries.push({ path: s.name, content: Buffer.from(await read(s.name), 'utf8'), mtime });
+    }
+    const zipBuf = createZipBuffer(entries);
+    const zipName = String(agent.name || 'agent').replace(/[^a-zA-Z0-9_-]/g, '_') + '_scripts_' + new Date().toISOString().slice(0, 10) + '.zip';
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="' + zipName + '"',
+      'Content-Length': zipBuf.length, 'Cache-Control': 'no-store' });
+    res.end(zipBuf);
+  } else if (p === '/api/restore' && req.method === 'POST') {
+    // The archive is checked in full first: one flat folder of text files.
+    const entries = parseRestoreZip(await readBody(req, 16 * 1024 * 1024)).map(e => {
+      const text = asText(e.content);
+      if (text === null) throw httpError(400, e.path + ' is not a text file: an agent keeps text scripts only.');
+      return { file: name(e.path), text };
+    });
+    const restored = [];
+    for (const e of entries) {
+      await call('POST', '/script/write/' + encodeURIComponent(e.file), { content: e.text });
+      restored.push(e.file);
+    }
+    sendJSON(res, 200, { ok: true, restored: restored.length, files: restored });
+  } else if (p === '/api/clean' && req.method === 'POST') {
+    const list = await call('GET', '/script/list');
+    const removed = [];
+    for (const s of Array.isArray(list.scripts) ? list.scripts : []) {
+      if (!s || typeof s.name !== 'string' || s.name === 'write.lock') continue;
+      await call('POST', '/script/write/' + encodeURIComponent(s.name), { remove: true });
+      removed.push(s.name);
+    }
+    sendJSON(res, 200, { ok: true, removed: removed.length, files: removed });
+  } else {
+    throw httpError(400, 'Not available for a ctrlPi agent: it has one flat scripts folder.');
+  }
+}
+
 // The files the install writes besides the agent's own, as [path, text] pairs. An existing
 // config.json keeps every setting (pins, sensors, bridges) and only takes the new key
 // and name; scripts/cpu-temp.py is written only when the board has none.
@@ -4735,7 +5156,133 @@ function createServer(options = {}) {
         usbAutomountSetupAvailable: USB_AUTOMOUNT_SETUP_AVAILABLE,
         mcpEnabled: enableMcp,
         serverInstance: SERVER_INSTANCE,
+        agents: listAgentDevices(configFile),
       });
+      return;
+    }
+
+    // ctrlPi agents: the ones to pick from (?scan=1 also sweeps the LAN), adding and removing one.
+    if (p === '/api/agents' && req.method === 'GET') {
+      sendJSON(res, 200, { agents: await agentChoices(configFile, q.scan === '1') });
+      return;
+    }
+    if (p === '/api/agents/add' && req.method === 'POST') {
+      let input;
+      try { input = JSON.parse((await readBody(req, 4096)).toString('utf8')) || {}; } catch { throw httpError(400, 'Send a JSON object.'); }
+      try { sendJSON(res, 200, await addAgent(configFile, input)); }
+      catch (e) { if (e.code === 'key_needed') { sendJSON(res, 401, { error: e.message, code: 'key_needed' }); return; } throw e; }
+      return;
+    }
+    if (p === '/api/agents/key' && req.method === 'POST') {
+      let input;
+      try { input = JSON.parse((await readBody(req, 4096)).toString('utf8')) || {}; } catch { throw httpError(400, 'Send a JSON object.'); }
+      sendJSON(res, 200, await changeAgentKey(configFile, q.dev, input));
+      return;
+    }
+    // Whether an added agent answers, before the page opens it: its /hello within 2 s.
+    if (p === '/api/agents/check' && req.method === 'GET') {
+      const agent = ownAgents(configFile).find(a => agentDev(a) === q.dev);
+      if (!agent) throw httpError(404, 'Agent not found');
+      const r = await agentCall(agent, 'GET', '/hello', undefined, AGENT_CHECK_MS);
+      if (r.status !== 200) throw httpError(502, 'The agent does not answer at ' + agent.ip + ':' + agent.port);
+      sendJSON(res, 200, { ok: true });
+      return;
+    }
+    if (p === '/api/agents/remove' && req.method === 'POST') {
+      sendJSON(res, 200, removeAgent(configFile, q.dev));
+      return;
+    }
+
+    // The question panel: { question, history: [{ q, a }], file: { name, content }, board,
+    // board_files: [{ path, size }], console, loop, steps } in, { answer, files, actions, loop } or
+    // { error } out. The file is the
+    // one open in the page, when there is one; board names the board open there (model, chip
+    // and firmware) or says it is a folder; board_files lists its files; console is the output
+    // of a run that failed, sent by "Fix this".
+    if (p === '/api/ask' && req.method === 'POST') {
+      let input;
+      try { input = JSON.parse((await readBody(req, 2 * 1024 * 1024)).toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'Send a JSON object.' }); return; }
+      const question = typeof input?.question === 'string' ? input.question.trim() : '';
+      if (!question) { sendJSON(res, 400, { error: 'The question is empty.' }); return; }
+      const history = Array.isArray(input.history) ? input.history.slice(-10) : [];
+      const f = input.file;
+      const file = f && typeof f.name === 'string' && typeof f.content === 'string'
+        ? { name: f.name.slice(0, 200), content: f.content.slice(0, 200000) } : null;
+      const extra = {};
+      if (typeof input.board === 'string' && input.board) extra.board = input.board.slice(0, 200);
+      if (Array.isArray(input.board_files)) {
+        extra.board_files = input.board_files.filter(f => f && typeof f.path === 'string').slice(0, 50)
+          .map(f => ({ path: f.path.slice(0, 300), ...(Number.isInteger(f.size) && f.size >= 0 ? { size: f.size } : {}) }));
+      }
+      if (typeof input.console === 'string' && input.console.trim()) extra.console = input.console.slice(-20000);
+      // Board actions: the answer may ask to delete, rename, mkdir, read or run; loop and steps send
+      // what a read or run returned back for the same question (api.ctrlpi.com counts it as one).
+      extra.actions = true;
+      // Whether the ctrlPi API is on the board, and the pins its config.json uses.
+      const c = input.ctrlpi;
+      if (c && typeof c.installed === 'boolean') {
+        extra.ctrlpi = { installed: c.installed, pins: (Array.isArray(c.pins) ? c.pins : []).filter(x => x && typeof x === 'object').slice(0, 40)
+          .map(x => ({ pin: String(x.pin || '').slice(0, 10), name: String(x.name || '').slice(0, 40), type: String(x.type || '').slice(0, 10) })) };
+      }
+      if (typeof input.loop === 'string' && input.loop.length <= 100) extra.loop = input.loop;
+      if (Array.isArray(input.steps)) {
+        extra.steps = input.steps.filter(st => st && typeof st === 'object').slice(0, 5).map(st => ({
+          answer: String(st.answer || '').slice(0, 8000),
+          results: (Array.isArray(st.results) ? st.results : []).filter(r => r && typeof r.do === 'string').slice(0, 10)
+            .map(r => ({
+              do: r.do.slice(0, 20), path: String(r.path || '').slice(0, 300), ok: r.ok === true,
+              ...(r.to ? { to: String(r.to).slice(0, 300) } : {}),
+              ...(typeof r.content === 'string' ? { content: r.content.slice(0, 20000) } : {}),
+              ...(typeof r.output === 'string' ? { output: r.output.slice(-20000) } : {}),
+              ...(r.error ? { error: String(r.error).slice(0, 300) } : {}),
+            })),
+        }));
+      }
+      // The page's Stop drops this request: the call to the assistant is cancelled with it.
+      const stop = new AbortController();
+      res.on('close', () => { if (!res.writableFinished) stop.abort(); });
+      const answer = await askQuestion(question, history, file,
+        { key: askClientKey(configFile), token: askToken(req), signal: stop.signal }, extra);
+      if (stop.signal.aborted) return;
+      sendJSON(res, answer.status, answer.body);
+      return;
+    }
+
+    // The question panel's quota (no question asked): free questions left, or the signed-in user.
+    // A client key api.ctrlpi.com sends along is kept for this installation.
+    if (p === '/api/ask/quota' && req.method === 'POST') {
+      const answer = await callAskApi(askApiUrl('/v1/quota'), {}, { key: askClientKey(configFile), token: askToken(req) });
+      if (typeof answer.body.client_key === 'string') {
+        try { saveAskClientKey(configFile, answer.body.client_key); } catch { /* asked again next time */ }
+        delete answer.body.client_key;
+      }
+      sendJSON(res, answer.status, answer.body);
+      return;
+    }
+
+    // Google sign-in on api.ctrlpi.com: start gives a code and the page to open, poll gives the
+    // token once the user signed in there (the page keeps it), signout ends it.
+    if (p === '/api/ask/signin/start' && req.method === 'POST') {
+      const answer = await callAskApi(askApiUrl('/v1/signin/start'), {});
+      if (answer.status === 200 && !String(answer.body.url || '').startsWith(askApiUrl('/signin?'))) {
+        sendJSON(res, 502, { error: 'The sign-in page could not be opened.' });
+        return;
+      }
+      sendJSON(res, answer.status, answer.body);
+      return;
+    }
+    if (p === '/api/ask/signin/poll' && req.method === 'POST') {
+      let input;
+      try { input = JSON.parse((await readBody(req, 4096)).toString('utf8')); }
+      catch { sendJSON(res, 400, { error: 'Send a JSON object.' }); return; }
+      const answer = await callAskApi(askApiUrl('/v1/signin/poll'), { code: String(input?.code || '').slice(0, 64) });
+      sendJSON(res, answer.status, answer.body);
+      return;
+    }
+    if (p === '/api/ask/signout' && req.method === 'POST') {
+      const answer = await callAskApi(askApiUrl('/v1/signout'), {}, { token: askToken(req) });
+      sendJSON(res, answer.status, answer.body);
       return;
     }
 
@@ -4809,6 +5356,12 @@ function createServer(options = {}) {
       // The console needs a connected board.
       if (!dev || !listDevs().includes(dev)) { res.writeHead(404); res.end(); return; }
       await attachConsole(dev, res);
+      return;
+    }
+
+    // An added ctrlPi agent: its scripts/ folder over the network.
+    if (p.startsWith('/api/') && typeof q.dev === 'string' && q.dev.startsWith('agent:')) {
+      await handleAgentRoute(p, q, req, res, configFile);
       return;
     }
 
@@ -4963,7 +5516,7 @@ function createServer(options = {}) {
     if (p === '/api/run' && req.method === 'POST') {
       // A file to run (?path=), or the posted body as one console line.
       const options = q.path
-        ? { path: q.path }
+        ? { path: q.path, args: q.args }
         : { code: (await readBody(req)).toString('utf8') };
       sendJSON(res, 200, await runPython(dev, options));
       return;

@@ -1,7 +1,7 @@
 # Pico Bay
 
 [![Platform: Cross-Platform](https://img.shields.io/badge/platform-Cross--Platform-006400.svg)](#quick-start)
-[![Version 0.9.52](https://img.shields.io/badge/version-0.9.52-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
+[![Version 0.9.60](https://img.shields.io/badge/version-0.9.60-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-blue.svg)](https://nodejs.org/)
 [![Protocol: MCP](https://img.shields.io/badge/protocol-MCP-006400.svg)](#mcp-server)
 [![Tools: 14](https://img.shields.io/badge/tools-14-006400.svg)](#mcp-tools)
@@ -27,7 +27,7 @@ Port `7426` spells **`PICO`** on a phone keypad, a nod to the T9 years and flip-
 
 ## Devices
 
-- Supports Raspberry Pi Pico and ESP32 boards with MicroPython or CircuitPython, including Pico, Pico W, Pico 2, Pico 2 W, ESP32, ESP32-S2, ESP32-C3, ESP32-C6, and ESP32-S3.
+- Supports Raspberry Pi Pico and ESP32 boards with MicroPython or CircuitPython, including Pico, Pico W, Pico 2, Pico 2 W, ESP32, ESP32-S2, ESP32-C3, ESP32-C6, and ESP32-S3, and ctrlPi agents over the network.
 - Detects multiple connected boards and follows USB hot-plug events.
 - Detects MicroPython or CircuitPython automatically, including whether its filesystem is read-only or writable.
 - Detects RP2040 and RP2350 BOOTSEL mode and installs the latest MicroPython firmware for the selected Pico model.
@@ -50,6 +50,27 @@ Port `7426` spells **`PICO`** on a phone keypad, a nod to the T9 years and flip-
 - Runs any Python file as `__main__` without replacing `main.py`.
 - Streams program and boot output to a live console.
 - Accepts console input and can interrupt a running program with Ctrl-C.
+- Runs a file with arguments: the ▾ next to Run remembers them per board and file.
+- Keeps a console per board: switching boards shows each one's own output.
+
+## Build with AI
+
+Ask for code, fixes and explanations in the panel under the editor. Answers come from ctrlPi.com, and know the open board: its model, firmware, WiFi, the ctrlPi API pins in use and its file list.
+
+- **Writes files:** an answer can write or change files on the board. **Review** shows each change before it is saved; **Auto** saves it at once.
+- **Acts on the board:** an answer can read a file, run one and read its output, rename or delete files (a delete always asks first), and follow up with the results.
+- **Fix this:** after a failed run, sends the console output to find and fix the error.
+- **Explain this code:** explains the open file.
+- A few free requests come with each installation; **Sign in with Google** for more.
+
+## ctrlPi agents
+
+Open a [ctrlPi agent](https://github.com/ctrlpi/pi-gpio-api) (Raspberry Pi, Pico W, Pico 2 W or ESP32) as one more device, over the LAN with no USB: choose **Connect a ctrlPi agent** in the "..." menu.
+
+- Lists the agents in `~/.ctrlpi/agents-config.json`, and **Scan the LAN** finds more.
+- Opens the agent's `scripts/` folder: edit, save, rename, delete, download as a ZIP, restore, and **Run** with arguments.
+- Asks for the agent's API key when needed, and offers **Change key** while it is still the default.
+- An agent that does not answer shows as a red pill; click it to try again.
 
 ## MCP server
 
@@ -275,6 +296,7 @@ pico-bay can run code, overwrite files, reset a board, and erase its filesystem.
 - State-changing requests require the expected HTTP method and same-origin access.
 - Device paths reject invalid or traversing path segments.
 - The app has no authentication, TLS, authorization, or multi-user isolation.
+- Build with AI sends ctrlPi.com the question, the conversation so far, the open file, the board line and file list, and console output for Fix this. Other files are sent only when an answer reads them. Agent API keys never leave this machine.
 
 Do not expose it to an untrusted network.
 
