@@ -73,6 +73,16 @@
   .pill.folder .pico-icon { color: #1a7f37; }
   .pill.folder.bad { color: #cf222e; background: #ffebe9; border-color: rgba(207,34,46,0.5); }
   .pill.folder.bad .pico-icon { color: #cf222e; }
+  /* An agent that refused its key: pink, and a click asks for the new key. */
+  .pill.folder.wrongkey { color: #bf3989; background: #ffeff7; border-color: rgba(191,57,137,0.5); }
+  .pill.folder.wrongkey .pico-icon { color: #bf3989; }
+  /* ctrlPi cloud: a cloud icon, grey while signed out (a click signs in). */
+  .pill.folder.cloud { border-color: rgba(9,105,218,0.4); }
+  .pill.folder.cloud .pico-icon { color: #0969da; }
+  .pill.folder.cloud.off { color: #8c959f; background: #f6f8fa; border-color: #d0d7de; }
+  .pill.folder.cloud.off .pico-icon { color: #8c959f; }
+  /* Nothing runs in ctrlPi cloud: no console. */
+  #main.cloud-mode #console { display: none; }
   .pill .pill-remove { margin: 0 -4px 0 2px; padding: 0 4px; border-radius: 999px; font-size: 13px; line-height: 16px; color: #8c959f; }
   .pill .pill-remove:hover { color: #cf222e; background: rgba(207,34,46,0.1); }
   /* A ctrlPi agent: the console shows Run output only (no input, Stop or restart). */
@@ -295,6 +305,12 @@
   .welcome-content strong { color: #24292f; }
   .welcome-content .welcome-heading { color: #1f883d; }
   .welcome-content .btn { margin: 0 5px; }
+  /* ctrlPi cloud on the welcome screen: a line and a blue button with the cloud icon. */
+  #placeholder .welcome-content #welcome-cloud { margin: 28px 0 0; font-size: 14px; color: #57606a; }
+  #welcome-cloud:empty { display: none; }
+  #welcome-cloud .btn { margin: 8px 0 0; color: #0969da; border-color: rgba(9,105,218,0.4); }
+  #welcome-cloud .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+  #welcome-cloud .btn:hover:not(:disabled) { background: #ddf4ff; border-color: #0969da; }
 
   /* File search box. */
   #search-wrap { padding: 10px; border-bottom: 1px solid #d0d7de; display: flex; gap: 6px; }
@@ -610,7 +626,7 @@
                 background: #f6f8fa; border: 1px solid #eaeef2; word-break: break-word; }
   #ask-log .a.err { background: #fff1f0; border-color: #ffcecb; color: #cf222e; }
   #ask-log .a.wait { color: #57606a; font-style: italic; }
-  #ask-log .a.stopped { color: #8c959f; font-style: italic; }
+  #ask-log .a.stopped, #ask-log .a.limit { color: #8c959f; font-style: italic; }
   #ask-log .a > :last-child { margin-bottom: 0; }
   #ask-log .a p { margin: 0 0 8px; }
   #ask-log .a ul, #ask-log .a ol { margin: 0 0 8px; padding-left: 1.6em; }
@@ -622,19 +638,19 @@
                     padding: 10px 12px; overflow-x: auto; margin: 0 0 8px; }
   #ask-log .a pre code { background: transparent; padding: 0; font-size: inherit; }
   #ask-log .meta { font-size: 11px; color: #8c959f; margin: 0 0 4px 4px; }
-  #ask-row { flex: 0 0 59px; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+  #ask-row { flex: 0 0 auto; min-height: 59px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 9px 16px; }
   #ask.has-log #ask-row { border-top: 1px solid #eaeef2; }
   /* The input box, with the send (or Stop) button inside at its right end. */
-  #ask-box { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 5px 0 14px;
+  #ask-box { flex: 1; min-width: 0; min-height: 40px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 4px; padding: 0 5px 0 14px;
              border: 1px solid #d0d7de; border-radius: 10px; background: #f6f8fa;
              transition: border-color 0.15s, box-shadow 0.15s, background 0.15s; }
   #ask-box:hover { border-color: #afb8c1; }
   #ask-box:focus-within { border-color: #0969da; background: #fff; box-shadow: 0 0 0 3px rgba(9,105,218,0.15); }
-  #ask-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent;
-               font: inherit; font-size: 14px; color: #1f2328; }
+  #ask-input { flex: 1; min-width: 0; height: 20px; max-height: 120px; padding: 9px 0; box-sizing: content-box; border: 0; outline: none; background: transparent;
+               resize: none; overflow-y: auto; font: inherit; font-size: 14px; line-height: 20px; color: #1f2328; }
   #ask-input::placeholder { color: #6e7781; }
   #ask-input:disabled { color: #8c959f; cursor: progress; }
-  #ask-send { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  #ask-send { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; margin-bottom: 4px; display: inline-flex; align-items: center; justify-content: center;
               border: 0; border-radius: 7px; background: transparent; color: #1f2328; cursor: pointer; }
   #ask-send:hover { background: rgba(31,35,40,0.08); }
   #ask-send.empty { color: #8c959f; }
@@ -658,18 +674,22 @@
   #ask-account[hidden] { display: none; }
   #ask-account.on { color: #0969da; }
   /* The sign-in card, in place of the input line. */
-  #ask-signin { flex: 0 0 59px; display: flex; align-items: center; gap: 14px; padding: 0 16px;
+  #ask-signin, #ask-consent { flex: 0 0 59px; display: flex; align-items: center; gap: 14px; padding: 0 16px;
                 background: linear-gradient(90deg, #ddf4ff, #fbefff); border-top: 1px solid #b6e3ff; }
-  #ask-signin[hidden], #ask-signin-cancel[hidden] { display: none; }
-  #ask.need-signin #ask-row { display: none; }
-  #ask-signin .as-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
-  #ask-signin .as-text b { font-size: 14px; color: #1f2328; }
-  #ask-signin .as-text span { font-size: 12px; color: #57606a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ask-signin[hidden], #ask-signin-cancel[hidden], #ask-consent[hidden] { display: none; }
+  #ask.need-signin #ask-row, #ask.need-consent #ask-row { display: none; }
+  #ask-signin .as-text, #ask-consent .as-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+  #ask-signin .as-text b, #ask-consent .as-text b { font-size: 14px; color: #1f2328; }
+  #ask-signin .as-text span, #ask-consent .as-text span { font-size: 12px; color: #57606a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #ask-google { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 16px 0 12px;
                 border: 1px solid #dadce0; border-radius: 999px; background: #fff; color: #1f1f1f; cursor: pointer;
                 font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(60,64,67,0.15); }
   #ask-google:hover { box-shadow: 0 1px 3px rgba(60,64,67,0.3); background: #f8faff; }
   #ask-google:disabled { opacity: 0.6; cursor: progress; }
+  #ask-approve { flex: 0 0 auto; height: 38px; padding: 0 20px; border: 0; border-radius: 999px; background: #0969da; color: #fff;
+                 cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 2px rgba(9,105,218,0.3); }
+  #ask-approve:hover { background: #0860ca; }
+  #ask-approve:disabled { opacity: 0.6; cursor: progress; }
   /* A file an answer wrote: a chip that opens it. */
   #ask-log .afile { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 2px 0; padding: 4px 10px;
                     border: 1px solid #d0d7de; border-radius: 8px; background: #fff; font: inherit; font-size: 12px;
@@ -803,6 +823,14 @@
   body.dark-mode .pill.folder .pico-icon, html.dark-mode .pill.folder .pico-icon { color: #3fb950; }
   body.dark-mode .pill.folder.bad, html.dark-mode .pill.folder.bad { color: #f85149; background: rgba(248,81,73,0.1); border-color: rgba(248,81,73,0.5); }
   body.dark-mode .pill.folder.bad .pico-icon, html.dark-mode .pill.folder.bad .pico-icon { color: #f85149; }
+  body.dark-mode .pill.folder.wrongkey, html.dark-mode .pill.folder.wrongkey { color: #db61a2; background: rgba(219,97,162,0.1); border-color: rgba(219,97,162,0.5); }
+  body.dark-mode .pill.folder.wrongkey .pico-icon, html.dark-mode .pill.folder.wrongkey .pico-icon { color: #db61a2; }
+  body.dark-mode .pill.folder.cloud .pico-icon, html.dark-mode .pill.folder.cloud .pico-icon { color: #58a6ff; }
+  body.dark-mode #welcome-cloud, html.dark-mode #welcome-cloud { color: #8b949e; }
+  body.dark-mode #welcome-cloud .btn, html.dark-mode #welcome-cloud .btn { color: #58a6ff; border-color: rgba(88,166,255,0.4); }
+  body.dark-mode #welcome-cloud .btn:hover:not(:disabled), html.dark-mode #welcome-cloud .btn:hover:not(:disabled) { background: rgba(56,139,253,0.15); border-color: #58a6ff; }
+  body.dark-mode .pill.folder.cloud.off, html.dark-mode .pill.folder.cloud.off { color: #6e7681; background: rgba(110,118,129,0.1); border-color: #30363d; }
+  body.dark-mode .pill.folder.cloud.off .pico-icon, html.dark-mode .pill.folder.cloud.off .pico-icon { color: #6e7681; }
   body.dark-mode #agent-dialog, html.dark-mode #agent-dialog { background: #161b22; color: #e6edf3; border-color: #30363d; }
   body.dark-mode #agent-dialog .fd-note, html.dark-mode #agent-dialog .fd-note { color: #8b949e; }
   body.dark-mode #agent-dialog .fd-list, html.dark-mode #agent-dialog .fd-list { border-color: #30363d; }
@@ -1210,9 +1238,11 @@
   body.dark-mode #ask-account.on, html.dark-mode #ask-account.on { color: #58a6ff; }
   body.dark-mode #ask-status, html.dark-mode #ask-status { color: #8b949e; }
   body.dark-mode #ask-clear, html.dark-mode #ask-clear { color: #8b949e; }
-  body.dark-mode #ask-signin, html.dark-mode #ask-signin { background: linear-gradient(90deg, #0c2d6b, #2d1b4e); border-top-color: #1f6feb; }
-  body.dark-mode #ask-signin .as-text b, html.dark-mode #ask-signin .as-text b { color: #e6edf3; }
-  body.dark-mode #ask-signin .as-text span, html.dark-mode #ask-signin .as-text span { color: #8b949e; }
+  body.dark-mode #ask-signin, html.dark-mode #ask-signin, body.dark-mode #ask-consent, html.dark-mode #ask-consent { background: linear-gradient(90deg, #0c2d6b, #2d1b4e); border-top-color: #1f6feb; }
+  body.dark-mode #ask-signin .as-text b, html.dark-mode #ask-signin .as-text b,
+  body.dark-mode #ask-consent .as-text b, html.dark-mode #ask-consent .as-text b { color: #e6edf3; }
+  body.dark-mode #ask-signin .as-text span, html.dark-mode #ask-signin .as-text span,
+  body.dark-mode #ask-consent .as-text span, html.dark-mode #ask-consent .as-text span { color: #8b949e; }
   body.dark-mode #ask-clear:hover:not(:disabled), html.dark-mode #ask-clear:hover:not(:disabled) { background: rgba(110,118,129,0.25); color: #e6edf3; }
   body.dark-mode #ask-mode, html.dark-mode #ask-mode { background: #0d1117; border-color: #30363d; color: #8b949e; }
   body.dark-mode #ask-mode:hover, html.dark-mode #ask-mode:hover { color: #e6edf3; border-color: #484f58; }
@@ -1333,6 +1363,9 @@
     <div id="menu">
       <!-- A ctrlPi agent on the network (Pi, Pico W, ESP32): its scripts folder. -->
       <button id="add-agent-btn" onclick="closeMenu(); openAgentDialog()">Connect a ctrlPi agent</button>
+      <button id="cloud-btn" onclick="closeMenu(); toggleCloud()">Connect ctrlPi cloud</button>
+      <!-- The signed-in user's ctrlPi key, saved as ctrlpi.key on the open board or agent. -->
+      <button id="key-btn" onclick="closeMenu(); ctrlpiKey()" disabled>Create ctrlPi key</button>
       <hr id="add-agent-sep">
       <!-- New file and folder. -->
       <button class="requires-write" onclick="newFile()">New file</button>
@@ -1365,9 +1398,10 @@
       </button>
       <hr>
       <!-- Board control. -->
-      <button class="requires-device board-only" onclick="doInterrupt()">Interrupt (Ctrl-C)</button>
-      <button class="requires-device board-only" onclick="doReset(false)">Soft reset (restart)</button>
-      <button class="requires-device board-only" onclick="doReset(true)">Hard reset (reconnect)</button>
+      <button class="requires-device board-only" id="interrupt-btn" onclick="doInterrupt()">Interrupt (Ctrl-C)</button>
+      <!-- On a ctrlPi agent: Restart agent and Reboot <platform> (setEnabled()). -->
+      <button class="requires-device" id="reset-soft-btn" onclick="doReset(false)">Soft reset (restart)</button>
+      <button class="requires-device" id="reset-hard-btn" onclick="doReset(true)">Hard reset (reconnect)</button>
       <hr>
       <!-- Destructive actions: wipe the board, install mode, Pi USB power help. -->
       <button class="danger requires-write board-only agent-ok" onclick="doClean()">Delete all files</button>
@@ -1378,7 +1412,7 @@
       <button onclick="showReadme()">README.md</button>
       <!-- The pinout of the selected board: setEnabled() makes it the ESP32 one for an ESP32. -->
       <a id="pinout-link" href="https://pico-bay.com/pinout/pico"
-        target="_blank" rel="noopener noreferrer">Pico Pinout ↗</a>
+        target="_blank" rel="noopener noreferrer">Pico/ESP32 Pinout ↗</a>
       <button onclick="showAbout()">About Pico Bay</button>
     </div>
   </span>
@@ -1483,6 +1517,8 @@
           <!-- Shown once a scan has finished (setScanning). -->
           <button class="btn primary" id="welcome-rescan-btn" onclick="refreshDevices()" style="display: none">Rescan</button>
           <button class="btn primary" onclick="showReadme()">Read the guide</button>
+          <!-- ctrlPi cloud: open it, connect it, or sign in to connect it (renderWelcomeCloud). -->
+          <p id="welcome-cloud"></p>
         </div>
         <!-- Install options for BOOTSEL and ESP download-mode devices. -->
         <div id="bootsel-options"></div>
@@ -1540,7 +1576,7 @@
   <form id="ask-row" autocomplete="off">
     <!-- The input with its send button inside; while an answer is coming the button is Stop. -->
     <div id="ask-box">
-      <input id="ask-input" placeholder="What would you like to build?" spellcheck="true" maxlength="2000">
+      <textarea id="ask-input" rows="1" placeholder="What would you like to build?" spellcheck="true" maxlength="2000"></textarea>
       <button type="submit" id="ask-send" class="empty" title="Send (Enter)" aria-label="Send">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 2.5v5.5a2 2 0 0 1-2 2H3"/><path d="M6 7 3 10l3 3"/></svg>
       </button>
@@ -1554,6 +1590,14 @@
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.75 1.25 7.1 8.9"/><path d="m5.65 7.85 2.9 2.15-2.05 4.5H1.25Z"/><path d="m3.05 11.7-.7 1.7M4.65 11.85l-.45 2.3M6.15 12.05l-.25 1.8"/></svg>
     </button>
   </form>
+  <!-- Shown instead of the input until the user approves sending requests to api.ctrlpi.com. -->
+  <div id="ask-consent" hidden>
+    <div class="as-text">
+      <b>Build with AI uses ctrlPi's servers and models.</b>
+      <span>Your requests and code are sent to api.ctrlpi.com. Approve to continue, or keep working offline.</span>
+    </div>
+    <button type="button" id="ask-approve">Approve</button>
+  </div>
   <!-- Shown instead of the input once the free questions are used and no one is signed in. -->
   <div id="ask-signin" hidden>
     <div class="as-text">
@@ -1723,6 +1767,15 @@
   var manualScanPending = false;
   var initialScanComplete = false;
   var welcomeSelected = false;
+  // The device open before a reload (a board by its uid, or a ctrlPi agent), opened again on load.
+  var LAST_DEV_KEY = 'pico-bay-last-dev';
+  var lastDevTried = false;
+  function lastDevice() {
+    var last = null;
+    try { last = JSON.parse(localStorage.getItem(LAST_DEV_KEY) || 'null'); } catch (e) { /* storage blocked */ }
+    if (!last || typeof last.dev !== 'string') return null;
+    return devices.find(function (d) { return d.dev === last.dev || (last.uid && d.uid === last.uid); }) || null;
+  }
   var activeBootselJobId = null;
   var activeEspJobId = null;
   // null until the first answer; serverInstance changes when the server restarts.
@@ -2011,6 +2064,8 @@
     try {
       // Every board route takes ?dev=; a non-JSON answer (a download) is returned as is.
       var sep = path.indexOf('?') === -1 ? '?' : '&';
+      // ctrlPi cloud is the signed-in user's: the sign-in token goes with every call.
+      if (requestDev === 'cloud' && askAuth) opts = Object.assign({}, opts, { headers: Object.assign({}, opts.headers, { 'X-Ask-Token': askAuth.token }) });
       var res = await serverFetch(path + sep + 'dev=' + encodeURIComponent(requestDev), opts);
       var ct = res.headers.get('content-type') || '';
       if (ct.indexOf('application/json') === -1) {
@@ -2018,7 +2073,15 @@
         return res;
       }
       var data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || 'Request failed');
+      if (!res.ok || data.error) {
+        // An agent that refuses its key (any call: the file list, opening a file, a run) turns pink.
+        if (data.code === 'wrong_key' && isAgentDevice(devices.find(function (d) { return d.dev === requestDev; }))) {
+          agentWrongKey[requestDev] = true;
+          renderPills();
+        }
+        if (requestDev === 'cloud') cloudRefused(data.code);
+        throw Object.assign(new Error(data.error || 'Request failed'), { code: data.code || '' });
+      }
       return data;
     } finally {
       if (--inflight === 0) busyEl.classList.remove('on');
@@ -2034,7 +2097,7 @@
   // They carry a `folder` field ('agent'), so the board-only parts stay off for them.
   var agentIcon = '<svg class="pico-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.75a8 8 0 0 1 11 0M4.6 9.15a5 5 0 0 1 6.8 0M6.75 11.5a1.9 1.9 0 0 1 2.5 0"/><circle cx="8" cy="13.25" r=".75" fill="currentColor" stroke="none"/></svg>';
   function isFolderDevice(device) { return !!device && !!device.folder; }
-  function folderDevices() { return serverAgents.map(agentDevice); }
+  function folderDevices() { return serverAgents.map(agentDevice).concat(cloudOn ? [cloudDevice()] : []); }
   // A ctrlPi agent on the network, kept by the server (its key never comes to the page): a
   // folder-like device with Run and no console input.
   var serverAgents = [];
@@ -2044,21 +2107,231 @@
   }
   function isAgentDevice(d) { return !!d && d.folder === 'agent'; }
 
+  // ── ctrlPi cloud ──
+  // The signed-in user's files on api.ctrlpi.com, as one more folder device (nothing runs there).
+  // Connected is kept per browser, apart from the sign-in: signed out (or expired, or refused) the
+  // pill stays, grey, and a click signs in again. Only "Disconnect ctrlPi cloud" removes it.
+  var CLOUD_KEY = 'pico-bay-cloud';
+  var cloudOn = false;
+  try { cloudOn = localStorage.getItem(CLOUD_KEY) === '1'; } catch (e) { /* storage blocked */ }
+  // '' when it works, 'signedout' after a 401, 'blocked' for a blocked account.
+  var cloudProblem = '';
+  // Set while a sign-in started from the cloud pill or menu is waiting: it opens the cloud once done.
+  var cloudAfterSignin = false;
+  var cloudIcon = '<svg class="pico-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5h7.25a2.75 2.75 0 0 0 .4-5.47A4 4 0 0 0 4.4 6.6 3 3 0 0 0 4.5 12.5z"/></svg>';
+  function cloudDevice() {
+    return { dev: 'cloud', label: 'ctrlPi', folder: 'cloud', path: '', ok: true, readOnly: false, write: '',
+             capabilities: { console: false, run: false }, serial: '', firmwareLabel: 'ctrlPi cloud' };
+  }
+  function isCloudDevice(d) { return !!d && d.folder === 'cloud'; }
+  function cloudGrey() { return !askAuth || !!cloudProblem; }
+  function saveCloudOn(on) {
+    cloudOn = on;
+    try { if (on) localStorage.setItem(CLOUD_KEY, '1'); else localStorage.removeItem(CLOUD_KEY); } catch (e) { /* storage blocked */ }
+    document.getElementById('cloud-btn').textContent = on ? 'Disconnect ctrlPi cloud' : 'Connect ctrlPi cloud';
+    renderWelcomeCloud();
+  }
+  // Called whenever the sign-in changes: the pill follows it.
+  function cloudSigninChanged() {
+    refreshKeyState();
+    if (askAuth && cloudProblem === 'signedout') cloudProblem = '';
+    if (!askAuth) cloudProblem = '';
+    if (cloudOn) renderPills();
+    renderWelcomeCloud();
+  }
+  // The welcome screen's ctrlPi cloud line: Open (connected and signed in), Connect (signed in), or
+  // Sign in to connect. Nothing for a blocked account.
+  function renderWelcomeCloud() {
+    var el = document.getElementById('welcome-cloud');
+    if (!el) return;
+    if (askAuth && cloudProblem === 'blocked') { el.innerHTML = ''; return; }
+    var open = cloudOn && !cloudGrey();
+    var label = open ? 'Open ctrlPi cloud' : askAuth ? 'Connect ctrlPi cloud' : 'Sign in to connect ctrlPi cloud';
+    el.innerHTML = (open ? 'or manage your files in ctrlPi cloud.' :
+      'Keep your files in ctrlPi cloud, with your Google account.') +
+      '<br><button class="btn" id="welcome-cloud-btn" onclick="welcomeCloud()">' + cloudIcon + ' ' + label + '</button>';
+  }
+  async function welcomeCloud() {
+    if (cloudOn && !cloudGrey()) { await selectDev('cloud'); return; }
+    if (!askAuth) { await cloudSignin(); return; }
+    cloudSignedIn();
+  }
+  // "You must sign in" with Sign in with Google (approving Build with AI first when needed, since
+  // the sign-in goes to api.ctrlpi.com). True when a sign-in started.
+  async function cloudSignin() {
+    if (cloudProblem === 'blocked' && askAuth) { toast('This account is blocked.', true); return false; }
+    if (!await confirmDialog('You must sign in to connect ctrlPi cloud.', { title: 'ctrlPi cloud', confirmLabel: 'Sign in with Google' })) return false;
+    if (!askConsent && !await approveAsk()) return false;
+    cloudAfterSignin = true;
+    startAskSignin();
+    return true;
+  }
+  // Opens the cloud once a sign-in it asked for is done.
+  function cloudSignedIn() {
+    if (!cloudOn) { saveCloudOn(true); devices = devices.filter(function (d) { return !isCloudDevice(d); }).concat([cloudDevice()]); }
+    cloudProblem = '';
+    renderPills();
+    selectDev('cloud');
+  }
+  // The menu line: connect (signing in first when needed), or disconnect.
+  async function toggleCloud() {
+    if (cloudOn) {
+      if (curDev === 'cloud' && hasUnsavedChanges() && !await confirmDialog('Your unsaved edits will be lost.', {
+        title: 'Discard changes?', confirmLabel: 'Discard', danger: true
+      })) return;
+      saveCloudOn(false);
+      devices = devices.filter(function (d) { return !isCloudDevice(d); });
+      if (curDev === 'cloud') {
+        editing = false;
+        curDev = null;
+        mainEl.classList.remove('folder-mode', 'cloud-mode');
+        var next = devices.find(function (d) { return !d.folder && d.ok && !d.bootMode; }) || devices[0];
+        renderPills();
+        if (!next || await selectDev(next.dev) === false) showWelcome(true);
+      }
+      renderPills();
+      return;
+    }
+    if (!askAuth) { await cloudSignin(); return; }
+    cloudSignedIn();
+  }
+  // ── ctrlPi key ──
+  // One per signed-in user, made by api.ctrlpi.com: Pico Bay saves it as ctrlpi.key on the open
+  // board (or in an agent's scripts folder), where a program sends it to the key's services.
+  var keyPrefix = null;
+  var keyToken = null;
+  function setKeyPrefix(prefix) {
+    keyPrefix = prefix || null;
+    document.getElementById('key-btn').textContent = keyPrefix ? 'ctrlPi key…' : 'Create ctrlPi key';
+  }
+  async function keyCall(op) {
+    var res = await serverFetch('/api/ask/key?op=' + op, { method: 'POST', headers: askHeaders(), body: '{}' });
+    var data = {};
+    try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok || data.error) {
+      if (data.code === 'signin_required') saveAskAuth(null);
+      throw new Error(data.error || 'The ctrlPi key call failed (HTTP ' + res.status + ').');
+    }
+    return data;
+  }
+  // The menu line follows the sign-in: asked once per sign-in token.
+  async function refreshKeyState() {
+    var token = askAuth ? askAuth.token : null;
+    if (token === keyToken) return;
+    keyToken = token;
+    setKeyPrefix(null);
+    if (!token) return;
+    try { var state = await keyCall('status'); if (keyToken === token) setKeyPrefix(state.has_key ? state.prefix : null); }
+    catch (e) { /* the menu says Create until it is known */ }
+  }
+  // Create the key, or for one that exists: Use my key (copy it here) or Regenerate (a new key everywhere).
+  async function ctrlpiKey() {
+    var device = currentDevice();
+    var requestDev = curDev;
+    if (!askAuth) {
+      if (!await confirmDialog('Sign in with Google to make your ctrlPi key.', { title: 'ctrlPi key', confirmLabel: 'Sign in with Google' })) return;
+      if (!askConsent && !await approveAsk()) return;
+      startAskSignin();
+      return;
+    }
+    var where = isAgentDevice(device) ? 'agent' : 'board';
+    try {
+      var state = await keyCall('status');
+      var regen = false;
+      var data;
+      if (!state.has_key) data = await keyCall('new');
+      else {
+        setKeyPrefix(state.prefix);
+        var shown = showDialog({ title: 'ctrlPi key', confirmLabel: 'Use my key',
+          message: 'You already have a key (' + state.prefix + '…). Use it on this ' + where + ', or regenerate it everywhere?',
+          footerHTML: '<button type="button" class="btn dialog-danger" id="key-regen">Regenerate</button>' });
+        document.getElementById('key-regen').addEventListener('click', function () { regen = true; finishDialog(true); });
+        if (!await shown) return;
+        if (regen && !await confirmDialog('The old key stops working on every board and agent that uses it.', {
+          title: 'Regenerate the ctrlPi key?', confirmLabel: 'Regenerate', danger: true, defaultCancel: true
+        })) return;
+        data = await keyCall(regen ? 'new' : 'read');
+      }
+      setKeyPrefix(data.prefix);
+      await api('/api/file?path=ctrlpi.key', {
+        method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: new Blob([data.key]),
+      }, requestDev);
+      if (curDev === requestDev) await loadFiles();
+      toast(regen ? 'New key saved as ctrlpi.key. Other boards and agents need it again.' : 'Key saved as ctrlpi.key on this ' + where + '.');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // A cloud call refused: 401 turns the pill grey (sign in again), 403 blocked says so.
+  function cloudRefused(code) {
+    if (code === 'signin_required') cloudProblem = 'signedout';
+    else if (code === 'blocked') cloudProblem = 'blocked';
+    else return;
+    renderPills();
+    renderWelcomeCloud();
+  }
+
   // Agents that did not answer their last check: a red pill, which a click checks again.
+  // Agents that refused their key: a pink pill, which a click asks the new key for.
   var agentOffline = {};
+  var agentWrongKey = {};
   var agentsChecked = false;
+  // Agents the server found at a new address (its check looks for a lost one on the LAN by name):
+  // old device id to new.
+  var agentMoved = {};
+  function moveAgent(dev, moved) {
+    agentMoved[dev] = moved.dev;
+    var label = dev;
+    serverAgents = serverAgents.map(function (a) {
+      if (a.dev !== dev) return a;
+      label = a.label;
+      return Object.assign({}, a, { dev: moved.dev, ip: moved.ip, port: moved.port });
+    });
+    var next = serverAgents.find(function (a) { return a.dev === moved.dev; });
+    if (next) devices = devices.map(function (d) { return d.dev === dev ? agentDevice(next) : d; });
+    if (conLogs[dev]) { conLogs[moved.dev] = conLogs[dev]; delete conLogs[dev]; }
+    if (curDev === dev) curDev = moved.dev;
+    delete agentOffline[dev];
+    delete agentWrongKey[dev];
+    toast(label + ' moved to ' + moved.ip + (moved.port !== 8314 ? ':' + moved.port : ''));
+    renderPills();
+  }
   async function checkAgent(dev) {
     var error = '';
+    var code = '';
     try {
       var res = await serverFetch('/api/agents/check?dev=' + encodeURIComponent(dev));
-      if (!res.ok) error = ((await res.json().catch(function () { return {}; })).error) || 'The agent does not answer.';
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        error = data.error || 'The agent does not answer.';
+        code = data.code || '';
+      } else if (data.moved) { moveAgent(dev, data.moved); return ''; }
     } catch (e) { error = e.message; }
-    if (error) agentOffline[dev] = true; else delete agentOffline[dev];
+    if (error && code !== 'wrong_key') agentOffline[dev] = { error: error, code: code }; else delete agentOffline[dev];
+    if (code === 'wrong_key') agentWrongKey[dev] = true; else delete agentWrongKey[dev];
     return error;
+  }
+
+  // A pink pill's popup: the agent refused the key in agents-config.json, so it asks for the
+  // new one, which Connect a ctrlPi agent checks with the agent and saves there. True once it works.
+  async function fixAgentKey(device) {
+    var key = await promptDialog(device.label + ' refused the API key saved for it in agents-config.json: its key was changed. ' +
+      'Enter the agent\'s new key.', '', { title: 'Wrong API key', confirmLabel: 'Save key' });
+    if (key === null) return false;
+    key = key.trim();
+    if (!key) { toast('Type the agent\'s key', true); return false; }
+    try {
+      var res = await serverFetch('/api/agents/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip: device.agent.ip, port: device.agent.port, key: key }) });
+      var data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || 'The key was not saved.');
+      delete agentWrongKey[device.dev];
+      renderPills();
+      return true;
+    } catch (e) { toast(e.message, true); return false; }
   }
   // Every added agent, once the page has loaded, so the ones that are offline show red at once.
   async function checkAllAgents() {
-    await Promise.all(folderDevices().map(function (d) { return checkAgent(d.dev); }));
+    await Promise.all(folderDevices().filter(isAgentDevice).map(function (d) { return checkAgent(d.dev); }));
     renderPills();
   }
 
@@ -2147,12 +2420,12 @@
     if (curDev === dev) {
       editing = false;
       curDev = null;
-      mainEl.classList.remove('folder-mode', 'agent-mode');
+      mainEl.classList.remove('folder-mode', 'agent-mode', 'cloud-mode');
       // The next one available: a running board, a board in install mode, another agent, then
       // any board (busy or failed); the welcome screen only when nothing is left.
       var boards = devices.filter(function (d) { return !d.folder; });
       var next = boards.find(function (d) { return d.ok && !d.bootMode; }) || boards.find(function (d) { return d.bootMode; }) ||
-        devices.find(function (d) { return d.folder && !agentOffline[d.dev]; }) || boards[0];
+        devices.find(function (d) { return d.folder && !agentOffline[d.dev] && !agentWrongKey[d.dev]; }) || boards[0];
       if (next) { renderPills(); if (await selectDev(next.dev) !== false) return; }
       showWelcome(true);
     }
@@ -2198,11 +2471,21 @@
   function renderPills() {
     var boards = devices.filter(function (d) { return !d.folder; });
     var folderPills = devices.filter(function (d) { return d.folder; }).map(function (d) {
+      if (isCloudDevice(d)) {
+        var off = cloudGrey();
+        var tip = !off ? 'ctrlPi cloud: your files on api.ctrlpi.com' + (askAuth.email ? ' (' + askAuth.email + ')' : '')
+          : cloudProblem === 'blocked' && askAuth ? 'ctrlPi cloud: this account is blocked.'
+          : 'ctrlPi cloud: signed out. Click to sign in.';
+        return '<button class="pill folder cloud' + (off ? ' off' : '') + (d.dev === curDev ? ' active' : '') + '" data-dev="cloud" title="' +
+          esc(tip) + '">' + cloudIcon + 'ctrlPi</button>';
+      }
       var title = 'ctrlPi agent ' + d.label + ' at ' + d.agent.ip + ':' + d.agent.port +
         (d.agent.platform ? ', ' + d.agent.platform : '') + ': its scripts folder' +
-        (agentOffline[d.dev] ? '. Not answering: click to try again' : '');
+        (agentOffline[d.dev] ? (agentOffline[d.dev].code === 'agent_ambiguous'
+          ? '. ' + agentOffline[d.dev].error.replace(/^[^(]*\(|\)$/g, '') : '. Not answering: click to try again') : '') +
+        (agentWrongKey[d.dev] ? '. Wrong API key: click to enter the new one' : '');
       return '<button class="pill folder' + (d.folder === 'agent' ? ' agent' : '') + (d.dev === curDev ? ' active' : '') +
-        (agentOffline[d.dev] ? ' bad' : '') + '" data-dev="' + esc(d.dev) + '" title="' +
+        (agentOffline[d.dev] ? ' bad' : '') + (agentWrongKey[d.dev] ? ' wrongkey' : '') + '" data-dev="' + esc(d.dev) + '" title="' +
         esc(title) + '">' + agentIcon + esc(d.label) +
         '<span class="pill-remove" data-remove-folder="' + esc(d.dev) + '" title="Remove from Pico Bay" role="button" aria-label="Remove ' + esc(d.label) + '">×</span></button>';
     }).join('');
@@ -2303,6 +2586,15 @@
       if (!boards.length && !isFolderDevice(currentDevice())) showWelcome();
       // With nothing selected, pick a running board, else a device in install mode (never an agent).
       var firstUsable = boards.find(function (d) { return d.ok && !d.bootMode; }) || boards.find(function (d) { return d.bootMode; }) || boards[0];
+      // After a reload, the device open before it comes first: a running board, or an agent once it
+      // answers (checked quietly: one that does not answer only turns its pill red).
+      if (!lastDevTried && !welcomeSelected && !curDev) {
+        lastDevTried = true;
+        var last = lastDevice();
+        if (last && isAgentDevice(last) && !await checkAgent(last.dev) && !curDev) { await selectDev(last.dev); return; }
+        if (last && !last.folder && last.ok && !last.bootMode) firstUsable = last;
+        renderPills();
+      }
       if (!welcomeSelected && !curDev && firstUsable) selectDev(firstUsable.dev);
       else renderPills();
     } catch (e) {
@@ -2388,9 +2680,21 @@
     // A ctrlPi agent: its one flat folder takes ZIP restore and Delete all, but no subfolder.
     var agentSelected = isAgentDevice(device);
     document.querySelectorAll('.board-only').forEach(function (el) {
-      if (folderSelected && !(agentSelected && el.classList.contains('agent-ok'))) el.disabled = true;
+      if (folderSelected && !((agentSelected || isCloudDevice(device)) && el.classList.contains('agent-ok'))) el.disabled = true;
     });
     document.querySelectorAll('.no-agent').forEach(function (el) { if (agentSelected) el.disabled = true; });
+    // The two resets follow the device: a board's soft and hard reset, an agent's restart and
+    // reboot (its /restart), nothing for the cloud. A board with no hard reset (unknown firmware) greys it.
+    // An agent has no interrupt: it is greyed, and its tooltip says what stops a script there.
+    document.getElementById('interrupt-btn').title = agentSelected
+      ? 'An agent stops a script itself: after 15 s on a Pi; on a Pico or ESP32 use Restart agent' : '';
+    var softBtn = document.getElementById('reset-soft-btn');
+    var hardBtn = document.getElementById('reset-hard-btn');
+    softBtn.textContent = agentSelected ? 'Restart agent' : 'Soft reset (restart)';
+    hardBtn.textContent = agentSelected ? 'Reboot ' + (device.agent.platform || 'device') : 'Hard reset (reconnect)';
+    softBtn.disabled = !on || isCloudDevice(device);
+    hardBtn.disabled = !on || isCloudDevice(device) ||
+      (!agentSelected && !!device && device.firmware !== 'micropython' && device.firmware !== 'circuitpython');
     var newFolderBtn = document.getElementById('new-folder-btn');
     if (newFolderBtn && agentSelected) newFolderBtn.disabled = true;
     conIn.disabled = !on || !canUseConsole();
@@ -2417,12 +2721,23 @@
         : 'The ctrlPi API needs a board with WiFi';
     }
 
+    // "Create ctrlPi key" / "ctrlPi key...": a writable MicroPython board with WiFi, or a writable agent.
+    var keyBtn = document.getElementById('key-btn');
+    var keyWhy = !on || !device ? 'Open a board or a ctrlPi agent first'
+      : isCloudDevice(device) ? 'Open a board or a ctrlPi agent'
+      : !canWrite() ? (agentSelected ? 'This agent does not accept writes' : 'This board is read-only')
+      : agentSelected ? ''
+      : device.firmware !== 'micropython' ? 'A ctrlPi key needs MicroPython'
+      : boardWifi(device) !== 'WiFi' ? 'Needs WiFi' : '';
+    keyBtn.disabled = !!keyWhy;
+    keyBtn.title = keyWhy;
+
     // The pinout link follows the selected board: the ESP32 pinout for an ESP32 (running or
     // in download mode), the Pico pinout for any other board and with none selected.
     var pinoutLink = document.getElementById('pinout-link');
     var espBoard = !!device && (device.bootloader === 'esp-rom' ||
       /ESP32|Espressif/i.test((device.machine || '') + ' ' + (device.label || '')));
-    pinoutLink.textContent = espBoard ? 'ESP32 Pinout ↗' : 'Pico Pinout ↗';
+    pinoutLink.textContent = espBoard ? 'ESP32 Pinout ↗' : 'Pico/ESP32 Pinout ↗';
     pinoutLink.href = 'https://pico-bay.com/pinout/' + (espBoard ? 'esp32' : 'pico');
   }
 
@@ -2432,21 +2747,30 @@
     if (hasUnsavedChanges() && !await confirmDialog('Your unsaved edits will be lost.', {
       title: 'Discard changes?', confirmLabel: 'Discard', danger: true
     })) return;
+    if (agentMoved[dev]) dev = agentMoved[dev];
     var nextDevice = devices.find(function (d) { return d.dev === dev; }) || null;
-    // An agent opens only once it answers; else its pill turns red and the open device stays.
+    // An agent opens only once it answers with its key; else its pill turns red (not answering)
+    // or pink (wrong key, which asks for the new one) and the open device stays.
+    if (isCloudDevice(nextDevice) && cloudGrey()) { await cloudSignin(); return false; }
     if (isAgentDevice(nextDevice)) {
-      var offline = await checkAgent(dev);
-      if (offline) { renderPills(); toast(nextDevice.label + ': ' + offline, true); return false; }
+      var problem = await checkAgent(dev);
+      if (!problem && agentMoved[dev]) { dev = agentMoved[dev]; nextDevice = devices.find(function (d) { return d.dev === dev; }) || null; }
+      if (problem && agentWrongKey[dev]) { renderPills(); if (!await fixAgentKey(nextDevice)) return false; }
+      else if (problem) { renderPills(); toast(nextDevice.label + ': ' + problem, true); return false; }
     }
     welcomeSelected = false;
     exitReadme();
     switchConsole(curDev, dev);
     curDev = dev;
+    if (nextDevice && !isCloudDevice(nextDevice)) {
+      try { localStorage.setItem(LAST_DEV_KEY, JSON.stringify({ dev: dev, uid: nextDevice.uid || '' })); } catch (e) { /* storage blocked */ }
+    }
     var selectedDevice = currentDevice();
     switchAsk();
     setConRunning(true);
     mainEl.classList.toggle('folder-mode', isFolderDevice(selectedDevice));
     mainEl.classList.toggle('agent-mode', isAgentDevice(selectedDevice));
+    mainEl.classList.toggle('cloud-mode', isCloudDevice(selectedDevice));
     setMountWarning(selectedDevice ? selectedDevice.mountCommand : null);
     loadedSystemFiles = false;
     editing = false;
@@ -2575,6 +2899,7 @@
     resetView();
     phTitle.textContent = 'Select a file';
     phSub.textContent = isAgentDevice(selectedDevice) ? 'The agent\'s scripts are listed on the left'
+      : isCloudDevice(selectedDevice) ? 'Your ctrlPi cloud files are listed on the left'
       : canWrite() ? 'Files on this board are listed on the left'
       : 'CircuitPython support is currently read-only';
     if (isFolderDevice(selectedDevice)) closeConsoleStream();
@@ -2912,7 +3237,7 @@
       renderList();
     } catch (e) {
       if (requestedDev !== curDev) return;
-      listEl.innerHTML = '<div id="empty">Could not read the board.<br><span style="color:#cf222e">' +
+      listEl.innerHTML = '<div id="empty">Could not read ' + (curDev === 'cloud' ? 'ctrlPi cloud' : 'the board') + '.<br><span style="color:#cf222e">' +
         esc(e.message) + '</span></div>';
     }
   }
@@ -2986,7 +3311,7 @@
     viewer.style.display = 'flex';
     toolbar.classList.add('visible');
     dirtyEl.classList.remove('on');
-    document.title = 'Pico Bay - ' + (p ? p.split('/').pop() : '/');
+    document.title = 'Pico Bay';
     // Only rename and delete, on a writable board, and never for the root.
     ['explain-btn', 'run-btn', 'run-args-btn', 'download-btn', 'edit-btn', 'movewrap', 'format-json-btn', 'save-btn', 'cancel-btn'].forEach(function (id) {
       document.getElementById(id).style.display = 'none';
@@ -3570,7 +3895,19 @@
   // ── File actions ──
   function downloadAll() {
     if (!curDev) return;
+    if (curDev === 'cloud') { cloudDownload('/api/zip', 'ctrlPi_cloud_' + new Date().toISOString().slice(0, 10) + '.zip'); return; }
     window.location = '/api/zip?dev=' + encodeURIComponent(curDev);
+  }
+  // A ctrlPi cloud download needs the sign-in token, which a plain link cannot send: fetched, then saved.
+  async function cloudDownload(path, name) {
+    try {
+      var res = await api(path);
+      var url = URL.createObjectURL(await res.blob());
+      var a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+    } catch (e) { toast('Download failed: ' + e.message, true); }
   }
   // Opens the file picker for a ZIP backup to restore.
   function pickRestore() {
@@ -3606,6 +3943,7 @@
   });
   // Downloads one board file.
   function downloadPath(p) {
+    if (curDev === 'cloud') { cloudDownload('/api/file?download=1&path=' + encodeURIComponent(p), p.split('/').pop()); return; }
     window.location = '/api/file?download=1&path=' + encodeURIComponent(p) + '&dev=' + encodeURIComponent(curDev);
   }
   // Toolbar shortcuts for the open file.
@@ -3878,7 +4216,11 @@
     if (!row || row.dataset.dir === '1') return;
     var filePath = row.dataset.path;
     draggedPath = canWrite() ? filePath : null;
-    if (e.dataTransfer) {
+    if (e.dataTransfer && curDev === 'cloud') {
+      // A cloud file needs the sign-in token: no desktop download by dragging.
+      e.dataTransfer.setData('text/plain', filePath);
+      e.dataTransfer.effectAllowed = 'move';
+    } else if (e.dataTransfer) {
       e.dataTransfer.setData('text/plain', filePath);
       var fileName = filePath.split('/').pop().replace(/[\r\n:]/g, '_');
       var downloadUrl = new URL('/api/file?download=1&path=' + encodeURIComponent(filePath) +
@@ -3989,21 +4331,50 @@
   // ── Board actions ──
   async function doReset(hard) {
     if (!curDev) return;
+    if (isAgentDevice(currentDevice())) return agentReset(currentDevice(), hard);
     // The board's program starts again: show its output, as a Run does.
     openConsole(true);
     try {
       await api('/api/reset' + (hard ? '?hard=1' : ''), { method: 'POST' });
       toast(hard ? 'Hard reset sent' : 'Board reset, program restarted');
       // A hard reset drops the board off USB: rescan once it has had time to return.
+      // A soft reset changes no files, and reading them would interrupt the program that just started.
       if (hard) { setTimeout(loadDevices, 2500); }
-      else loadFiles();
     } catch (e) { toast('Reset failed: ' + e.message, true); }
+  }
+
+  // An agent's restart or reboot through its /restart, then a quiet check every 3 s (no LAN
+  // search) until it answers again, for up to 60 s; after that the full check, which may find it
+  // at a new address or turn its pill red.
+  async function agentReset(device, hard) {
+    var dev = device.dev;
+    var what = hard ? (device.agent.platform || 'device') : 'agent';
+    if (!await confirmDialog(hard
+      ? 'Reboots the whole ' + what + ': its scripts and webhooks stop until it is back.'
+      : device.label + ' restarts: its webhooks and watched pins pause for a few seconds.', {
+      title: (hard ? 'Reboot ' : 'Restart ') + device.label + '?', confirmLabel: hard ? 'Reboot' : 'Restart', danger: hard
+    })) return;
+    openConsole(true);
+    conWriteTo(dev, 'sys', '>>> ' + (hard ? 'reboot' : 'restart') + '\n');
+    try { await api('/api/reset' + (hard ? '?hard=1' : ''), { method: 'POST' }, dev); }
+    catch (e) { toast((hard ? 'Reboot' : 'Restart') + ' failed: ' + e.message, true); return; }
+    toast(device.label + (hard ? ' is rebooting' : ' is restarting'));
+    var started = Date.now();
+    while (Date.now() - started < 60000) {
+      await new Promise(function (resolve) { setTimeout(resolve, 3000); });
+      var res = await serverFetch('/api/agents/check?find=0&dev=' + encodeURIComponent(dev)).catch(function () { return null; });
+      if (res && res.ok) { conWriteTo(dev, 'sys', '[' + device.label + ' is back]\n'); toast(device.label + ' is back'); return; }
+    }
+    var problem = await checkAgent(dev);
+    renderPills();
+    if (problem) toast(device.label + ': ' + problem, true);
+    else conWriteTo(agentMoved[dev] || dev, 'sys', '[' + device.label + ' is back]\n');
   }
 
   // Ctrl-C.
   async function doInterrupt() {
     if (!curDev) return;
-    try { await api('/api/interrupt', { method: 'POST' }); setConRunning(false); } catch (e) { toast(e.message, true); }
+    try { await api('/api/interrupt', { method: 'POST' }); setConRunning(false); askLeftRunning = false; } catch (e) { toast(e.message, true); }
   }
   // The console's Stop is enabled while something may be running: from opening the board, a
   // Run, a console line, a reset or the board's own program restarting ("soft reboot"), until
@@ -4027,6 +4398,10 @@
     var ranDev = curDev;
     // A ctrlPi agent has no console stream, so the page writes the lines.
     var agentRun = isAgentDevice(currentDevice());
+    // An agent offers Run on any text file: anything but code asks first.
+    if (!/\.(py|sh|js)$/i.test(ranPath) && !await confirmDialog(ranPath.split('/').pop() + " doesn't look like code. Run it anyway?", {
+      title: 'Not a script', confirmLabel: 'Run anyway'
+    })) return;
     if (agentRun && !await agentRunOk(currentDevice())) return;
     var args = runArgsFor(ranPath);
     openConsole(true);
@@ -4316,14 +4691,16 @@
   function showAbout() {
     showDialog({
       title: 'About Pico Bay',
-      messageHTML: 'An App and MCP Server for managing Raspberry Pi Pico and ESP32 boards with MicroPython or CircuitPython over USB.<br><br>' +
+      messageHTML: 'An app and MCP server for managing Raspberry Pi Pico and ESP32 boards with MicroPython or CircuitPython over USB.<br><br>' +
         '<strong>Version:</strong> {{VERSION}}<br>' +
         '<strong>Author:</strong> ctrlPi<br>' +
         '<strong>License:</strong> MIT<br><br>' +
-        '<a href="https://ctrlpi.com" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px">' +
+        '<a href="https://pico-bay.com" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px">' +
           '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
           '<circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5M8 1.75c1.7 1.7 2.6 3.9 2.6 6.25S9.7 12.55 8 14.25C6.3 12.55 5.4 10.35 5.4 8S6.3 3.45 8 1.75Z"/></svg>' +
-          'ctrlPi.com</a>',
+          'pico-bay.com</a><br><br>' +
+        'For more ctrlPi packages, such as the control API for Raspberry Pi, Pico and ESP32 and its smart home bridges, see ' +
+        '<a href="https://ctrlpi.com" target="_blank" rel="noopener noreferrer">ctrlpi.com</a>.',
       footerHTML: '<strong>Contact:</strong> <a href="mailto:info@ctrlpi.com">info@ctrlpi.com</a>',
       confirmLabel: 'Close',
       cancel: false
@@ -4622,6 +4999,7 @@
     else if (item.a == null) out += '<div class="a wait">Thinking…</div>';
     else out += '<div class="a">' + askAnswerHtml(item, index) + '</div>' +
       (item.actions && item.actions.length ? '<div class="aacts">' + item.actions.map(askActionChip).join('') + '</div>' : '') +
+      (item.limit ? '<div class="a limit">That\'s the step limit for one request. Say "continue" to keep going.</div>' : '') +
       (item.meta ? '<div class="meta">' + esc(item.meta) + '</div>' : '');
     return out;
   }
@@ -4671,12 +5049,20 @@
     if (tooltipTarget === askSend) showHoverTooltip(askSend);
   }
   askInput.addEventListener('input', renderAskSend);
+  // Shift+Enter adds a line, Enter sends; the field grows with its text.
+  function askFit() { askInput.style.height = '20px'; askInput.style.height = Math.min(askInput.scrollHeight - 18, 120) + 'px'; }
+  askInput.addEventListener('input', askFit);
+  askInput.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    askForm.requestSubmit();
+  });
   askSend.addEventListener('click', function (e) {
     if (!askAbort) return;
     e.preventDefault();
     askAbort.abort();
     // A file an action is running is stopped too (Ctrl-C).
-    if (askRunning) doInterrupt();
+    if (askRunning || askLeftRunning) doInterrupt();
   });
   askForm.addEventListener('submit', async function (e) {
     e.preventDefault();
@@ -4700,7 +5086,7 @@
     // This board's list: the answers land here even if another board is opened meanwhile.
     var list = askState.items;
     list.push(item);
-    askInput.value = '';
+    askInput.value = ''; askFit();
     askInput.disabled = true;
     var abort = askAbort = new AbortController();
     renderAskSend();
@@ -4723,8 +5109,11 @@
         if (data.quota) setAskQuota(data.quota);
         else if (res.ok && !steps.length && askQuota && askQuota.remaining > 0) { askQuota.remaining--; askQuota.used++; }
         if (res.status === 403 && data.code === 'signin_required') { needSignin = true; return; }
+        if (res.status === 403 && data.code === 'consent_required') { askConsent = false; needSignin = true; return; }
         if (!res.ok || data.error || typeof data.answer !== 'string') throw new Error(data.error || 'The question failed (HTTP ' + res.status + ').');
         item.a = data.answer || '(no answer)';
+        // The last step still wanted a read or run result: say the step limit is reached.
+        item.limit = data.limit === true;
         // model · tokens in / out (billed at different rates) · seconds
         var tIn = Number(data.tokens_in) || 0, tOut = Number(data.tokens_out) || 0;
         item.meta = [data.model, tIn || tOut ? tIn.toLocaleString('en-US') + ' / ' + tOut.toLocaleString('en-US') + ' tokens' : '',
@@ -4738,13 +5127,14 @@
         renderAsk();
         saveAsk();
         var results = [];
-        if (item.files.length) results = results.concat(await applyAskFiles(item));
+        if (item.files.length) results = results.concat(await askRace(applyAskFiles(item), abort.signal));
         if (item.actions.length) {
           askStatus.textContent = 'Working on the board…';
-          results = results.concat(await runAskActions(item, abort.signal));
+          results = results.concat(await askRace(runAskActions(item, abort.signal), abort.signal));
         }
         // A read or a run: what it returned goes back for the same question, while steps are left.
-        if (typeof data.loop !== 'string' || abort.signal.aborted) break;
+        // A run left going keeps the board busy: nothing more is asked of it, the panel is free again.
+        if (typeof data.loop !== 'string' || abort.signal.aborted || askLeftRunning) break;
         steps.push({ answer: item.a, results: results });
         body = Object.assign({}, body, { loop: data.loop, steps: steps });
         item = { q: question, auto: askSentBack(results), a: null };
@@ -4759,17 +5149,17 @@
     } finally {
       askAbort = null;
       askInput.disabled = false;
-      if (item.stopped && item === first) askInput.value = question;
+      if (item.stopped && item === first) { askInput.value = question; askFit(); }
       renderAskSend();
       askStatus.textContent = '';
       renderAsk();
       saveAsk();
       askPrompt();
       askInput.focus();
-      // Refused for want of a sign-in: the question goes back in the input, for after it.
+      // Refused for want of a sign-in (or the approval): the question goes back in the input, for after it.
       if (needSignin) {
         list.splice(list.indexOf(item), 1);
-        askInput.value = question;
+        askInput.value = question; askFit();
         renderAskSend();
         renderAsk();
         saveAsk();
@@ -4789,6 +5179,19 @@
   // rest. Delete always asks; rename and run ask in Review mode; mkdir and read never ask.
   // Returns their results ({ do, path, ok, content | output | error }) to send back.
   var askRunning = false;
+  // A run the assistant started on a board is still going after the wait: the board is busy
+  // (every other call queues behind it) until Ctrl-C, from the panel's Stop or the console's.
+  var askLeftRunning = false;
+  // A board call that the panel's Stop can cut short: the call keeps waiting its turn, the panel does not.
+  function askRace(promise, signal) {
+    if (signal.aborted) return Promise.reject(new Error('stopped by the user'));
+    return new Promise(function (resolve, reject) {
+      function onAbort() { reject(new Error('stopped by the user')); }
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(function (v) { signal.removeEventListener('abort', onAbort); resolve(v); },
+                   function (e) { signal.removeEventListener('abort', onAbort); reject(e); });
+    });
+  }
   async function runAskActions(item, signal) {
     var requestDev = curDev;
     var auto = askState.mode === 'auto';
@@ -4842,10 +5245,11 @@
           else {
             if (unsaved) { await saveEdit(); if (hasUnsavedChanges()) throw new Error('the file could not be saved'); }
             r.output = await runAskFile(a.path);
+            if (askLeftRunning) { a.status = 'done'; r.ok = true; stop = 'not run: the board is busy running ' + a.path; }
           }
         }
         if (!a.status) { a.status = 'done'; r.ok = true; }
-        else stop = 'not run: an earlier action was declined';
+        else if (!askLeftRunning) stop = 'not run: an earlier action was declined';
       } catch (e) {
         a.status = 'failed'; a.error = r.error = e.message;
         stop = 'not run: an earlier action failed';
@@ -4871,6 +5275,7 @@
     hideFixButton();
     if (isAgentDevice(device)) conWrite('sys', '>>> run ' + filePath + '\n');
     askRunning = true;
+    askLeftRunning = false;
     askRunOut = '';
     try {
       var run = api('/api/run?path=' + encodeURIComponent(filePath), { method: 'POST', body: '' });
@@ -4882,6 +5287,7 @@
         clearTimeout(timer);
         if (r === late) {
           run.catch(function () {});
+          askLeftRunning = true;
           return askRunOut + (askRunOut && !askRunOut.endsWith('\n') ? '\n' : '') + '[still running after ' +
             ASK_RUN_WAIT_MS / 1000 + ' s, left running: the board is busy until the user presses Stop in the console. ' +
             'Do not read or run on the board again for this question.]\n';
@@ -4902,11 +5308,17 @@
   var askAuth = null;
   try { askAuth = JSON.parse(localStorage.getItem(ASK_AUTH_KEY) || 'null'); } catch (e) { askAuth = null; }
   if (!askAuth || typeof askAuth.token !== 'string') askAuth = null;
+  saveCloudOn(cloudOn);
+  cloudSigninChanged();
   var askAccountBtn = document.getElementById('ask-account');
   var askSigninEl = document.getElementById('ask-signin');
   var askGoogleBtn = document.getElementById('ask-google');
   var askSigninCancel = document.getElementById('ask-signin-cancel');
   var askSigninPoll = null;
+  // false until the user approves Build with AI: the server answers the quota with { consent: false }.
+  var askConsent = true;
+  var askConsentEl = document.getElementById('ask-consent');
+  var askApproveBtn = document.getElementById('ask-approve');
 
   function askHeaders() {
     var headers = { 'Content-Type': 'application/json' };
@@ -4917,6 +5329,7 @@
     askAuth = auth;
     try { if (auth) localStorage.setItem(ASK_AUTH_KEY, JSON.stringify(auth)); else localStorage.removeItem(ASK_AUTH_KEY); }
     catch (e) { /* storage blocked */ }
+    cloudSigninChanged();
   }
   function setAskQuota(quota) {
     askQuota = quota;
@@ -4929,7 +5342,8 @@
     try {
       var res = await serverFetch('/api/ask/quota', { method: 'POST', headers: askHeaders(), body: '{}' });
       var data = await res.json();
-      if (res.ok && typeof data.remaining === 'number') setAskQuota(data);
+      if (res.ok && data.consent === false) { askConsent = false; renderAskAccess(); return; }
+      if (res.ok && typeof data.remaining === 'number') { askConsent = true; setAskQuota(data); }
     } catch (e) { /* offline: the server decides when a question is sent */ }
   }
   // "in 1 h 20 min" until an ISO time.
@@ -4939,9 +5353,11 @@
     return 'in ' + (mins >= 60 ? Math.floor(mins / 60) + ' h' + (mins % 60 ? ' ' + (mins % 60) + ' min' : '') : mins + ' min');
   }
   function renderAskAccess() {
+    askEl.classList.toggle('need-consent', !askConsent);
+    askConsentEl.hidden = askConsent;
     var q = askQuota;
     var signedIn = !!(askAuth && (!q || q.signed_in));
-    var blocked = !!(q && !q.signed_in && q.remaining <= 0);
+    var blocked = askConsent && !!(q && !q.signed_in && q.remaining <= 0);
     // The card also shows while a sign-in started from the top bar is waiting.
     askEl.classList.toggle('need-signin', blocked || !!askSigninPoll);
     askSigninEl.hidden = !(blocked || askSigninPoll);
@@ -4953,7 +5369,11 @@
     askAccountBtn.removeAttribute('title');
     askAccountBtn.setAttribute('data-tooltip', tip);
     if (tooltipTarget === askAccountBtn) showHoverTooltip(askAccountBtn);
-    if (blocked && !askSigninPoll) {
+    if (blocked && !askSigninPoll && q.key_limit) {
+      // No key to be had from this network today (api.ctrlpi.com's new keys per IP).
+      document.getElementById('ask-signin-title').textContent = 'Too many requests from this network.';
+      document.getElementById('ask-signin-sub').textContent = 'Sign in with Google to keep asking.';
+    } else if (blocked && !askSigninPoll) {
       document.getElementById('ask-signin-title').textContent = 'Free unsigned requests used up.';
       var resetIn = q.reset_at ? askUntil(q.reset_at) : '';
       document.getElementById('ask-signin-sub').textContent = 'Sign in with Google for additional free requests.' +
@@ -4962,11 +5382,32 @@
   }
   function stopAskSignin() {
     if (askSigninPoll) clearInterval(askSigninPoll);
+    cloudAfterSignin = false;
     askSigninPoll = null;
     askGoogleBtn.disabled = false;
     askSigninCancel.hidden = true;
     renderAskAccess();
   }
+  // Approve: the server gets this installation's client key from api.ctrlpi.com (Pico Bay Online keeps
+  // the approval in the browser and gets its key with the first question). True once approved.
+  async function approveAsk() {
+    askApproveBtn.disabled = true;
+    try {
+      var res = await serverFetch('/api/ask/quota', { method: 'POST', headers: askHeaders(), body: JSON.stringify({ approve: true }) });
+      var data = await res.json();
+      if (!res.ok || typeof data.remaining !== 'number') throw new Error(data.error || 'Build with AI could not be approved. Try again.');
+      askConsent = true;
+      setAskQuota(data);
+      return true;
+    } catch (e) {
+      toast(e.message === 'Failed to fetch' ? 'The assistant could not be reached. Check the internet connection.' : e.message, true);
+      return false;
+    } finally {
+      askApproveBtn.disabled = false;
+    }
+  }
+  askApproveBtn.addEventListener('click', async function () { if (await approveAsk()) askInput.focus(); });
+
   // Opens api.ctrlpi.com's sign-in page in a new tab and waits for the user to sign in there.
   askGoogleBtn.addEventListener('click', startAskSignin);
   async function startAskSignin() {
@@ -4991,10 +5432,11 @@
           if (d.status === 'pending') return;
           if (d.status === 'done' && d.token) {
             saveAskAuth({ token: d.token, email: d.user && d.user.email || '', name: d.user && d.user.name || '' });
+            var openCloud = cloudAfterSignin;
             stopAskSignin();
             toast('Signed in as ' + (askAuth.email || askAuth.name));
             await refreshAskQuota();
-            askInput.focus();
+            if (openCloud) cloudSignedIn(); else askInput.focus();
           } else { stopAskSignin(); toast('Sign-in expired. Try again.', true); }
         } catch (e) { /* try again on the next tick */ }
       }, 2000);
@@ -5007,6 +5449,12 @@
   }
   askSigninCancel.addEventListener('click', stopAskSignin);
   askAccountBtn.addEventListener('click', async function () {
+    // Signing in also talks to api.ctrlpi.com: approved first.
+    if (!askAuth && !askConsent) {
+      if (!await confirmDialog('Your requests and code are sent to api.ctrlpi.com. Approve to continue, or keep working offline.', {
+        title: "Build with AI uses ctrlPi's servers and models.", confirmLabel: 'Approve'
+      }) || !await approveAsk()) return;
+    }
     if (!askAuth) { startAskSignin(); return; }
     if (!await confirmDialog('Signed in as ' + (askAuth.email || askAuth.name) + '.', {
       title: 'Sign out?', confirmLabel: 'Sign out'
@@ -5127,12 +5575,15 @@
       return 'ctrlPi agent "' + a.label + '" on ' + (a.platform || 'an unknown platform') + (a.os ? ' (' + a.os + ')' : '') +
         (a.version ? ', agent ' + a.version : '') + ', over the network: its scripts folder';
     }
+    if (isCloudDevice(d)) return 'ctrlPi cloud: the user\'s files on api.ctrlpi.com, no board, nothing runs there';
     if (!d || isFolderDevice(d)) return 'None: no board selected';
-    var machine = (d.machine || d.label || '').toLowerCase();
-    // Every ESP32 has WiFi; a Pico only as a Pico W or Pico 2 W.
-    var wifi = /esp32/.test(machine) || /\bpico (?:2 )?w\b/.test(machine) ? 'WiFi' : /\bpico\b/.test(machine) ? 'no WiFi' : '';
     return [d.machine || d.label || 'Unknown board',
-      (d.firmwareLabel || 'MicroPython') + (d.release ? ' ' + d.release : ''), wifi].filter(Boolean).join(', ');
+      (d.firmwareLabel || 'MicroPython') + (d.release ? ' ' + d.release : ''), boardWifi(d)].filter(Boolean).join(', ');
+  }
+  // 'WiFi', 'no WiFi', or '' when unknown: every ESP32 has it, a Pico only as a Pico W or Pico 2 W.
+  function boardWifi(d) {
+    var machine = (d.machine || d.label || '').toLowerCase();
+    return /esp32/.test(machine) || /\bpico (?:2 )?w\b/.test(machine) ? 'WiFi' : /\bpico\b/.test(machine) ? 'no WiFi' : '';
   }
   // Whether the ctrlPi API is on the board (app.mpy and config.json at the top), and the pins its
   // config.json sets up ({ pin: 'GP15', name, type }). The file is read once per board and read

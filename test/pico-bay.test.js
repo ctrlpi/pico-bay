@@ -953,7 +953,15 @@ describe('pure helpers', () => {
     assert.match(html, /body\.dark-mode/);
     assert.match(html, /<div id="menu">[\s\S]*?https:\/\/pico-bay\.com\/pinout\/pico/);
     // The link becomes the ESP32 pinout while an ESP32 is selected.
-    assert.match(html, /pinoutLink\.textContent = espBoard \? 'ESP32 Pinout ↗' : 'Pico Pinout ↗';/);
+    assert.match(html, /pinoutLink\.textContent = espBoard \? 'ESP32 Pinout ↗' : 'Pico\/ESP32 Pinout ↗';/);
+    assert.match(html, /'An agent stops a script itself: after 15 s on a Pi; on a Pico or ESP32 use Restart agent'/);
+    // The two reset lines follow the device: an agent's restart and reboot.
+    assert.match(html, /softBtn\.textContent = agentSelected \? 'Restart agent' : 'Soft reset \(restart\)';/);
+    assert.match(html, /hardBtn\.textContent = agentSelected \? 'Reboot ' \+ \(device\.agent\.platform \|\| 'device'\) : 'Hard reset \(reconnect\)';/);
+    assert.match(html, /if \(isAgentDevice\(currentDevice\(\)\)\) return agentReset\(currentDevice\(\), hard\);/);
+    // Run on a file that is not code asks first.
+    assert.match(html, /!\/\\\.\(py\|sh\|js\)\$\/i\.test\(ranPath\) && !await confirmDialog\(/);
+    assert.match(html, /title: 'Not a script', confirmLabel: 'Run anyway'/);
     assert.match(html, /pinoutLink\.href = 'https:\/\/pico-bay\.com\/pinout\/' \+ \(espBoard \? 'esp32' : 'pico'\);/);
   });
 
@@ -2926,7 +2934,12 @@ describe('question panel', () => {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const saved = process.env.PICO_ASK_URL;
     process.env.PICO_ASK_URL = 'http://127.0.0.1:' + stub.address().port + '/v1/ask';
+    // Build with AI approved: this installation has its client key.
+    const own = () => fs.existsSync(MCP_CONFIG_FILE) ? JSON.parse(fs.readFileSync(MCP_CONFIG_FILE, 'utf8')) : {};
+    const before = own().ask;
+    fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify({ ...own(), ask: { client_key: 'ck_test.0123456789abcdef0123' } }));
     t.after(async () => {
+      const now = own(); delete now.ask; if (before) now.ask = before; fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify(now, null, 4));
       if (saved === undefined) delete process.env.PICO_ASK_URL; else process.env.PICO_ASK_URL = saved;
       server.closeAllConnections();
       stub.closeAllConnections();
@@ -3038,7 +3051,66 @@ describe('question panel', () => {
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: '{"question":"hi"}' });
     assert.equal(response.status, 403);
   });
-  test('keeps the client key, and passes the sign-in token along', async t => {
+  test('ctrlPi cloud: the file routes go to api.ctrlpi.com with the sign-in token, and nothing runs there', async t => {
+    const files = new Map();
+    const seen = [];
+    let refuse = null;
+    const url = await setup(t, (req, res) => {
+      let data = '';
+      req.on('data', c => { data += c; });
+      req.on('end', () => {
+        const body = data ? JSON.parse(data) : {};
+        seen.push({ path: req.url, auth: req.headers.authorization || '', body });
+        const reply = (status, obj) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+        if (refuse) return reply(refuse[0], refuse[1]);
+        const op = req.url.split('/').pop();
+        if (op === 'list') return reply(200, { files: [...files].map(([path, f]) => ({ path, is_dir: f.dir, size: f.dir ? 0 : Buffer.from(f.c, 'base64').length, updated: '2026-12-06T10:00:00Z' })), used: 0, limit_mb: 5 });
+        if (op === 'read') return files.has(body.path) ? reply(200, { path: body.path, content: files.get(body.path).c }) : reply(404, { error: 'No such file.' });
+        if (op === 'write') { files.set(body.path, { dir: false, c: body.content }); return reply(200, { path: body.path, size: Buffer.from(body.content, 'base64').length }); }
+        if (op === 'mkdir') { files.set(body.path, { dir: true, c: '' }); return reply(200, { path: body.path }); }
+        if (op === 'delete') { for (const k of [...files.keys()]) if (k === body.path || k.startsWith(body.path + '/')) files.delete(k); return reply(200, { path: body.path }); }
+        if (op === 'rename') { const f = files.get(body.path); files.delete(body.path); files.set(body.to, f); return reply(200, { path: body.to }); }
+        reply(404, { error: 'Not found.' });
+      });
+    });
+    const base = url.replace('/api/ask', '');
+    const auth = { 'X-Ask-Token': 'tok_1234567890' };
+    const go = (route, opts = {}) => fetch(base + route, { ...opts, headers: { ...auth, ...(opts.headers || {}) } });
+
+    let response = await fetch(base + '/api/files?dev=cloud');
+    assert.deepEqual([response.status, (await response.json()).code], [401, 'signin_required']);
+    assert.equal(seen.length, 0, 'nothing is sent without a sign-in');
+
+    assert.equal((await go('/api/mkdir?dev=cloud&path=lib', { method: 'POST' })).status, 200);
+    response = await go('/api/file?dev=cloud&path=lib/a.py', { method: 'PUT', body: 'print(1)\n' });
+    assert.deepEqual(await response.json(), { ok: true, size: 9 });
+    assert.equal(seen.at(-1).path, '/v1/cloud/write');
+    assert.equal(seen.at(-1).auth, 'Bearer tok_1234567890');
+    assert.deepEqual(seen.at(-1).body, { path: 'lib/a.py', content: Buffer.from('print(1)\n').toString('base64') });
+    const list = await (await go('/api/files?dev=cloud')).json();
+    assert.deepEqual(list.files.map(f => [f.path, f.name, f.dir, f.isDir, f.size]),
+      [['lib', 'lib', '', true, 0], ['lib/a.py', 'a.py', 'lib', false, 9]]);
+    assert.deepEqual(await (await go('/api/file?dev=cloud&path=lib/a.py')).json(), { path: 'lib/a.py', size: 9, binary: false, text: 'print(1)\n' });
+    assert.equal(await (await go('/api/file?dev=cloud&path=lib/a.py&download=1')).text(), 'print(1)\n');
+    assert.equal((await go('/api/touch?dev=cloud&path=lib/a.py', { method: 'POST' })).status, 409);
+    assert.equal((await go('/api/rename?dev=cloud&path=lib/a.py&to=lib/b.py', { method: 'POST' })).status, 200);
+    assert.ok(files.has('lib/b.py') && !files.has('lib/a.py'));
+    response = await go('/api/zip?dev=cloud');
+    assert.equal(response.headers.get('content-type'), 'application/zip');
+    response = await go('/api/run?dev=cloud&path=lib/b.py', { method: 'POST' });
+    assert.deepEqual([response.status, (await response.json()).error], [400, 'Not available for ctrlPi cloud: it keeps files, nothing runs there.']);
+    assert.equal((await go('/api/file?dev=cloud&path=lib', { method: 'DELETE' })).status, 200);
+    assert.equal(files.size, 0);
+
+    // A sign-in the service no longer takes, or a blocked account: its code reaches the page.
+    refuse = [401, { error: 'Sign in with Google to use ctrlPi cloud.', code: 'signin_required' }];
+    assert.equal((await (await go('/api/files?dev=cloud')).json()).code, 'signin_required');
+    refuse = [403, { error: 'This account is blocked.', code: 'blocked' }];
+    response = await go('/api/files?dev=cloud');
+    assert.deepEqual([response.status, (await response.json()).code], [403, 'blocked']);
+  });
+
+  test('sends nothing before Approve, then keeps the client key and passes the sign-in token along', async t => {
     const seen = [];
     let stubBase = '';
     const url = await setup(t, (req, res) => {
@@ -3061,11 +3133,17 @@ describe('question panel', () => {
     stubBase = new URL(process.env.PICO_ASK_URL).origin;
     const base = url.replace('/api/ask', '');
     const own = () => JSON.parse(fs.readFileSync(MCP_CONFIG_FILE, 'utf8'));
-    const before = fs.existsSync(MCP_CONFIG_FILE) ? own() : {};
-    t.after(() => { const now = own(); delete now.ask; if (before.ask) now.ask = before.ask; fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify(now, null, 4)); });
-    if (before.ask) { const now = own(); delete now.ask; fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify(now)); }
+    { const now = own(); delete now.ask; fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify(now)); }
 
+    // No key: not approved. Answered here, and nothing reaches the assistant.
     let response = await post(base + '/api/ask/quota', '{}');
+    assert.deepEqual(await response.json(), { consent: false });
+    response = await post(base + '/api/ask', '{"question":"hi"}');
+    assert.deepEqual([response.status, (await response.json()).code], [403, 'consent_required']);
+    assert.equal((await post(base + '/api/ask/signin/start', '{}')).status, 403);
+    assert.equal(seen.length, 0, 'nothing is sent before Approve');
+
+    response = await post(base + '/api/ask/quota', JSON.stringify({ approve: true }));
     let body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.client_key, undefined, 'the key stays on this server');
@@ -3087,6 +3165,48 @@ describe('question panel', () => {
     assert.deepEqual(seen.find(s => s.path === '/v1/signin/poll').body, { code: 'abcdefghijkl' });
     await fetch(base + '/api/ask/signout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ask-Token': token }, body: '{}' });
     assert.equal(seen.find(s => s.path === '/v1/signout').auth, 'Bearer ' + token);
+  });
+
+  test('forwards the ctrlPi key calls with the sign-in token', async t => {
+    const seen = [];
+    const url = await setup(t, (req, res) => {
+      seen.push({ path: req.url, auth: req.headers.authorization || '' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ has_key: true, prefix: 'cpk_abcd', key: 'cpk_' + 'a'.repeat(43) }));
+    });
+    const base = url.replace('/api/ask', '');
+    const call = (op, token) => fetch(base + '/api/ask/key?op=' + op, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Ask-Token': token } : {}) }, body: '{}' });
+    const token = 'tok_0123456789abcdef';
+    let response = await call('read', token);
+    assert.equal((await response.json()).key, 'cpk_' + 'a'.repeat(43));
+    assert.deepEqual(seen, [{ path: '/v1/key/read', auth: 'Bearer ' + token }]);
+    response = await call('new');
+    assert.deepEqual([response.status, (await response.json()).code], [401, 'signin_required']);
+    assert.equal((await call('delete', token)).status, 400);
+    assert.equal(seen.length, 1, 'nothing sent without a token or for another op');
+  });
+
+  test('keeps Approve when api.ctrlpi.com has no key to give, so the panel offers sign-in', async t => {
+    const seen = [];
+    const url = await setup(t, (req, res) => {
+      seen.push(req.url);
+      res.writeHead(req.url === '/v1/ask' ? 403 : 200, { 'Content-Type': 'application/json' });
+      const quota = { signed_in: false, limit: 3, used: 3, remaining: 0, window_hours: 3, reset_at: null, key_limit: true };
+      res.end(JSON.stringify(req.url === '/v1/ask' ? { error: 'Too many requests from this network. Sign in with Google to keep asking.',
+        code: 'signin_required', quota } : quota));
+    });
+    const base = url.replace('/api/ask', '');
+    const own = () => JSON.parse(fs.readFileSync(MCP_CONFIG_FILE, 'utf8'));
+    { const now = own(); delete now.ask; fs.writeFileSync(MCP_CONFIG_FILE, JSON.stringify(now)); }
+    let body = await (await post(base + '/api/ask/quota', JSON.stringify({ approve: true }))).json();
+    assert.equal(body.key_limit, true);
+    assert.deepEqual(own().ask, { approved: true }, 'approved, with no key');
+    body = await (await post(base + '/api/ask/quota', '{}')).json();
+    assert.equal(body.key_limit, true, 'the next load asks api.ctrlpi.com again instead of showing Approve');
+    const response = await post(base + '/api/ask', '{"question":"hi"}');
+    assert.deepEqual([response.status, (await response.json()).quota.key_limit], [403, true]);
+    assert.deepEqual(seen, ['/v1/quota', '/v1/quota', '/v1/ask']);
   });
 
   test('refuses a sign-in page that is not on the assistant\'s host', async t => {
@@ -3569,7 +3689,7 @@ async function testPhysicalInterrupt(device) {
 
 describe('ctrlPi agents', () => {
   // A fake agent: scripts in memory, the scripts API with its key, write states and a run.
-  async function setup(t, { write = 'enabled' } = {}) {
+  async function setup(t, { write = 'enabled', sweep = async () => [] } = {}) {
     const scripts = { 'cpu-temp.sh': 'echo 47.8\n' };
     const seen = [];
     let key = 'k3y';
@@ -3580,9 +3700,10 @@ describe('ctrlPi agents', () => {
         const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
         seen.push(req.method + ' ' + req.url);
         if (req.url === '/hello') return send(200, { name: 'garden' });
-        if (req.headers['api-key'] !== key) return send(401, { detail: 'bad key' });
+        if (req.headers['api-key'] !== key) return send(403, { detail: 'Invalid or missing Api-Key header' });
         const body = data ? JSON.parse(data) : {};
         const name = decodeURIComponent(req.url.split('/').pop());
+        if (req.url === '/restart') return send(200, { status: body.reboot ? 'rebooting' : 'restarting' });
         if (req.url === '/config/update') { if (typeof body.api_key === 'string' && body.api_key) { key = body.api_key; write = 'enabled'; } return send(200, { ok: true }); }
         if (req.url === '/config/read') return send(200, { name: 'garden', agent: { platform: 'Pi 5 B Rev 1.1', os: 'Bookworm 64-bit', version: '0.9.53', serial: 'abc123' } });
         if (req.url === '/script/list') return send(200, { scripts: Object.keys(scripts).sort().map(n => ({ name: n, size: scripts[n].length, modified: '2026-12-01 10:00:00' })), write });
@@ -3604,7 +3725,8 @@ describe('ctrlPi agents', () => {
     await new Promise(resolve => agent.listen(0, '127.0.0.1', resolve));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pico-bay-agents-'));
     const configFile = path.join(dir, 'pico-bay-config.json');
-    const server = viewer.createServer({ logDevices: false, logErrors: false, configFile });
+    // A lost agent is looked for at these addresses, never on the real LAN.
+    const server = viewer.createServer({ logDevices: false, logErrors: false, configFile, agentSweep: agent => sweep(agent) });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(async () => {
       server.closeAllConnections();
@@ -3641,7 +3763,7 @@ describe('ctrlPi agents', () => {
     const shared = JSON.parse(fs.readFileSync(path.join(dir, 'agents-config.json'), 'utf8'));
     assert.equal(shared.other, 1, 'the rest of the shared file is kept');
     assert.deepEqual([shared.agents.length, shared.agents[0].name, shared.agents[0].api_key, shared.agents[0].key_set], [2, 'garden', 'k3y', true]);
-    assert.equal(JSON.parse(fs.readFileSync(configFile, 'utf8')).agents[0].api_key, 'k3y');
+    assert.equal('api_key' in JSON.parse(fs.readFileSync(configFile, 'utf8')).agents[0], false, 'the key is kept only in the shared file');
     assert.equal((await call('POST', '/api/agents/remove?dev=' + encodeURIComponent(added.body.dev))).status, 200);
     assert.equal((await call('GET', '/api/devices')).body.agents.length, 0);
   });
@@ -3685,7 +3807,7 @@ describe('ctrlPi agents', () => {
     assert.equal((await call('POST', '/api/agents/add', { ip: 'garden.local', port })).status, 400);
   });
 
-  test('changes the key of an agent on the default key, here and in the shared file', async t => {
+  test('changes the key of an agent on the default key, in the shared file', async t => {
     const { call, dir, port } = await setup(t, { write: 'default_key' });
     const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
     const q = '?dev=' + encodeURIComponent(dev);
@@ -3699,6 +3821,39 @@ describe('ctrlPi agents', () => {
     const shared = JSON.parse(fs.readFileSync(path.join(dir, 'agents-config.json'), 'utf8'));
     assert.equal(shared.agents[0].api_key, 'N3w-key!');
     assert.equal((await call('POST', '/api/agents/key?dev=agent%3A127.0.0.1%3A1', { key: 'abc' })).status, 404);
+  });
+
+  test('reads the key from the shared file, and says wrong_key when the agent refuses it', async t => {
+    const { call, dir, port, configFile } = await setup(t);
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    const sharedFile = path.join(dir, 'agents-config.json');
+    // The key changes on the agent, by another tool.
+    await fetch('http://127.0.0.1:' + port + '/config/update', { method: 'POST',
+      headers: { 'Api-Key': 'k3y', 'Content-Type': 'application/json' }, body: JSON.stringify({ api_key: 'n3w' }) });
+    assert.deepEqual(await call('GET', '/api/agents/check' + q),
+      { status: 401, body: { error: 'The agent refused the key. Check its API key.', code: 'wrong_key' } });
+    assert.deepEqual([(await call('GET', '/api/files' + q)).status, (await call('GET', '/api/files' + q)).body.code], [401, 'wrong_key']);
+    const opened = await call('GET', '/api/file' + q + '&path=cpu-temp.sh');
+    assert.deepEqual([opened.status, opened.body.code], [401, 'wrong_key'], 'opening a file says it too');
+    // A key in pico-bay's own file is never used.
+    const own = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    own.agents[0].api_key = 'n3w';
+    fs.writeFileSync(configFile, JSON.stringify(own));
+    assert.equal((await call('GET', '/api/files' + q)).status, 401);
+    // The other tool saves the new key in the shared file: it works here at once.
+    const shared = JSON.parse(fs.readFileSync(sharedFile, 'utf8'));
+    shared.agents[0].api_key = 'n3w';
+    fs.writeFileSync(sharedFile, JSON.stringify(shared));
+    assert.equal((await call('GET', '/api/files' + q)).status, 200);
+    // The page's wrong-key popup: adding the agent again with the new key repairs the shared file.
+    shared.agents[0].api_key = 'stale';
+    fs.writeFileSync(sharedFile, JSON.stringify(shared));
+    assert.equal((await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'wrong' })).body.code, 'key_needed');
+    assert.equal((await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'n3w' })).status, 200);
+    assert.equal(JSON.parse(fs.readFileSync(sharedFile, 'utf8')).agents[0].api_key, 'n3w');
+    assert.deepEqual(await call('GET', '/api/agents/check' + q), { status: 200, body: { ok: true } });
+    assert.equal((await call('GET', '/api/devices')).body.agents.length, 1, 'still one agent');
   });
 
   test('downloads, restores and deletes all scripts as a ZIP', async t => {
@@ -3723,13 +3878,13 @@ describe('ctrlPi agents', () => {
     assert.equal(scripts['c.sh'], 'echo hi\n');
   });
 
-  test('checks an agent with /hello: ok while it answers, a 502 naming it once it is offline', async t => {
+  test('checks an agent with /hello and its key: ok while it answers, a 502 naming it once it is offline', async t => {
     const { call, seen, port, configFile } = await setup(t);
     const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
     const q = '?dev=' + encodeURIComponent(dev);
     seen.length = 0;
     assert.deepEqual(await call('GET', '/api/agents/check' + q), { status: 200, body: { ok: true } });
-    assert.deepEqual(seen, ['GET /hello']);
+    assert.deepEqual(seen, ['GET /hello', 'GET /script/list']);
     assert.equal((await call('GET', '/api/agents/check?dev=agent%3A127.0.0.1%3A1')).status, 404);
     // The same agent, moved to a port where nothing listens.
     const own = JSON.parse(fs.readFileSync(configFile, 'utf8'));
@@ -3742,8 +3897,68 @@ describe('ctrlPi agents', () => {
     const started = Date.now();
     const offline = await call('GET', '/api/agents/check?dev=' + encodeURIComponent('agent:127.0.0.1:' + deadPort));
     assert.equal(offline.status, 502);
-    assert.equal(offline.body.error, 'The agent does not answer at 127.0.0.1:' + deadPort);
+    assert.equal(offline.body.error, 'The agent does not answer at 127.0.0.1:' + deadPort + ' (not found on the LAN)');
     assert.ok(Date.now() - started < 3000, 'answers within the 2 s check');
+  });
+
+  test('restarts and reboots an agent through its /restart, and checks it quietly', async t => {
+    const sweeps = [];
+    const { call, seen, port, configFile } = await setup(t, { sweep: async agent => { sweeps.push(agent.port); return []; } });
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    seen.length = 0;
+    assert.deepEqual(await call('POST', '/api/reset' + q), { status: 200, body: { ok: true, status: 'restarting' } });
+    assert.deepEqual(await call('POST', '/api/reset' + q + '&hard=1'), { status: 200, body: { ok: true, status: 'rebooting' } });
+    assert.deepEqual(seen, ['POST /restart', 'POST /restart']);
+    // The quiet check (find=0) of an agent that does not answer skips the LAN search.
+    const own = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    own.agents[0].port = 1;
+    fs.writeFileSync(configFile, JSON.stringify(own));
+    const quiet = await call('GET', '/api/agents/check?find=0&dev=' + encodeURIComponent('agent:127.0.0.1:1'));
+    assert.deepEqual([quiet.status, quiet.body.error, sweeps.length], [502, 'The agent does not answer at 127.0.0.1:1', 0]);
+  });
+
+  test('finds an agent whose address changed: one answering its name moves it, several wait for the user', async t => {
+    const addresses = [];
+    const { call, dir, port, configFile } = await setup(t, { sweep: async () => addresses });
+    await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' });
+    // The agent's saved address stops answering, as after a new DHCP lease.
+    const closed = http.createServer();
+    await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
+    const deadPort = closed.address().port;
+    await new Promise(resolve => closed.close(resolve));
+    const lose = changes => {
+      const own = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      Object.assign(own.agents[0], { port: deadPort }, changes);
+      fs.writeFileSync(configFile, JSON.stringify(own));
+    };
+    const lost = '/api/agents/check?dev=' + encodeURIComponent('agent:127.0.0.1:' + deadPort);
+    // Another agent with the same name: two answers, nothing moves.
+    const twin = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ name: 'garden' })); });
+    await new Promise(resolve => twin.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => { twin.closeAllConnections(); twin.close(resolve); }));
+    lose();
+    addresses.push({ ip: '127.0.0.1', port }, { ip: '127.0.0.1', port: twin.address().port });
+    let r = await call('GET', lost);
+    assert.deepEqual([r.status, r.body.code], [502, 'agent_ambiguous']);
+    assert.match(r.body.error, /\(2 agents answer as garden: open Connect a ctrlPi agent to pick one\)$/);
+    // One answering the name, but another board (its serial differs): nothing moves.
+    addresses.length = 0;
+    addresses.push({ ip: '127.0.0.1', port });
+    lose({ serial: 'other1' });
+    r = await call('GET', lost);
+    assert.equal(r.status, 502);
+    assert.match(r.body.error, /is another device\)$/);
+    assert.equal(JSON.parse(fs.readFileSync(configFile, 'utf8')).agents[0].port, deadPort);
+    // The same board: it moves, here and in the shared file.
+    lose({ serial: 'abc123' });
+    r = await call('GET', lost);
+    assert.deepEqual(r, { status: 200, body: { ok: true, moved: { dev: 'agent:127.0.0.1:' + port, ip: '127.0.0.1', port } } });
+    assert.deepEqual((await call('GET', '/api/devices')).body.agents.map(a => a.dev), ['agent:127.0.0.1:' + port]);
+    const shared = JSON.parse(fs.readFileSync(path.join(dir, 'agents-config.json'), 'utf8'));
+    assert.deepEqual(shared.agents.map(a => [a.name, a.port, a.api_key]), [['garden', port, 'k3y']]);
+    assert.equal('api_key' in JSON.parse(fs.readFileSync(configFile, 'utf8')).agents[0], false, 'no key in its own file');
+    assert.deepEqual(await call('GET', '/api/agents/check?dev=' + encodeURIComponent('agent:127.0.0.1:' + port)), { status: 200, body: { ok: true } });
   });
 });
 
@@ -3766,14 +3981,64 @@ describe('page: agents, run arguments and console per board', () => {
     assert.ok(check > 0, 'selectDev checks an agent');
     assert.ok(check < body.indexOf('switchConsole(curDev, dev)') && check < body.indexOf('curDev = dev'),
       'before anything switches');
-    assert.match(body, /if \(offline\) \{ renderPills\(\); toast\(nextDevice\.label \+ ': ' \+ offline, true\); return false; \}/);
+    assert.match(body, /if \(problem && agentWrongKey\[dev\]\) \{ renderPills\(\); if \(!await fixAgentKey\(nextDevice\)\) return false; \}/,
+      'a wrong key asks for the new one, and opens the agent once it works');
+    assert.match(body, /else if \(problem\) \{ renderPills\(\); toast\(nextDevice\.label \+ ': ' \+ problem, true\); return false; \}/);
     assert.match(slice('  async function loadDevices(', '\n  }\n'), /if \(!agentsChecked\) \{ agentsChecked = true; checkAllAgents\(\); \}/,
       'every agent is checked once the page has loaded');
     assert.match(html, /\(agentOffline\[d\.dev\] \? ' bad' : ''\)/, 'an offline agent\'s pill is red');
+    assert.match(html, /\(agentWrongKey\[d\.dev\] \? ' wrongkey' : ''\)/, 'a refused key\'s pill is pink');
+    assert.match(html, /\.pill\.folder\.wrongkey \{ color: #bf3989;/);
+  });
+
+  test('a refused key turns the pill pink, and its popup saves the new key once the agent takes it', async () => {
+    const calls = [];
+    let answers = [];
+    let promptValue = 'n3w';
+    const toasts = [];
+    const context = {
+      serverFetch: async (url, opts) => {
+        calls.push([url, opts && opts.body]);
+        const [status, body] = answers.shift();
+        return { ok: status === 200, status, json: async () => body };
+      },
+      promptDialog: async () => promptValue,
+      toast: (message, bad) => toasts.push([message, !!bad]),
+      renderPills: () => {},
+    };
+    vm.createContext(context);
+    vm.runInContext(slice('  var agentOffline = {};', '\n  // Every added agent') + '\nthis.state = { agentOffline, agentWrongKey };', context);
+    const device = { dev: 'agent:10.0.0.5:8314', label: 'garden', agent: { ip: '10.0.0.5', port: 8314 } };
+    answers = [[401, { error: 'The agent refused the key. Check its API key.', code: 'wrong_key' }]];
+    assert.equal(await context.checkAgent(device.dev), 'The agent refused the key. Check its API key.');
+    assert.deepEqual([context.state.agentWrongKey[device.dev], context.state.agentOffline[device.dev]], [true, undefined], 'pink, not red');
+    answers = [[401, { error: 'The agent refused this key.', code: 'key_needed' }]];
+    assert.equal(await context.fixAgentKey(device), false);
+    assert.deepEqual(toasts.pop(), ['The agent refused this key.', true]);
+    assert.equal(context.state.agentWrongKey[device.dev], true, 'still pink');
+    answers = [[200, { dev: device.dev }]];
+    assert.equal(await context.fixAgentKey(device), true);
+    assert.deepEqual(JSON.parse(calls.pop()[1]), { ip: '10.0.0.5', port: 8314, key: 'n3w' });
+    assert.equal(context.state.agentWrongKey[device.dev], undefined, 'no longer pink');
+    promptValue = null;
+    assert.equal(await context.fixAgentKey(device), false, 'Cancel');
+    answers = [[502, { error: 'The agent does not answer at 10.0.0.5:8314' }]];
+    await context.checkAgent(device.dev);
+    assert.deepEqual([context.state.agentWrongKey[device.dev], !!context.state.agentOffline[device.dev]], [undefined, true], 'red when it does not answer');
+    // Found at a new address: the pill moves there and is no longer red.
+    Object.assign(context, { serverAgents: [{ dev: device.dev, label: 'garden', ip: '10.0.0.5', port: 8314 }], devices: [device], conLogs: {},
+      curDev: device.dev, agentDevice: a => ({ dev: a.dev, label: a.label, agent: a }) });
+    answers = [[200, { ok: true, moved: { dev: 'agent:10.0.0.9:8314', ip: '10.0.0.9', port: 8314 } }]];
+    assert.equal(await context.checkAgent(device.dev), '');
+    assert.deepEqual([context.devices[0].dev, context.curDev, context.state.agentOffline[device.dev]], ['agent:10.0.0.9:8314', 'agent:10.0.0.9:8314', undefined]);
+    assert.deepEqual(toasts.pop(), ['garden moved to 10.0.0.9', false]);
+    assert.match(slice('  async function api(', '\n  }\n'),
+      /if \(data\.code === 'wrong_key' && isAgentDevice\(devices\.find\(function \(d\) \{ return d\.dev === requestDev; \}\)\)\) \{\s*agentWrongKey\[requestDev\] = true;\s*renderPills\(\);/,
+      'any agent call it refuses (file list, a file, a run) turns the pill pink');
   });
 
   test('a run, an assistant run and a reset open the console before the board starts', () => {
-    for (const fn of ['async function runFile(', 'async function runAskFile(', 'async function doReset(']) {
+    for (const fn of ['async function runFile(', 'async function runAskFile(', 'async function doReset(', 'async function agentReset(']) {
       const body = slice(fn, '\n  }\n');
       const opened = body.indexOf('openConsole(true)');
       assert.ok(opened > 0, fn + ' opens the console');
@@ -3911,7 +4176,7 @@ describe('page: agents, run arguments and console per board', () => {
     assert.match(html, /class="[^"]*\bagent-ok\b[^"]*" onclick="pickRestore\(\)"/);
     assert.match(html, /class="[^"]*\bagent-ok\b[^"]*" onclick="doClean\(\)"/);
     assert.match(html, /class="[^"]*\bno-agent\b[^"]*" onclick="newFolder\(\)"/);
-    assert.match(html, /if \(folderSelected && !\(agentSelected && el\.classList\.contains\('agent-ok'\)\)\) el\.disabled = true;/);
+    assert.match(html, /if \(folderSelected && !\(\(agentSelected \|\| isCloudDevice\(device\)\) && el\.classList\.contains\('agent-ok'\)\)\) el\.disabled = true;/);
     // On a read-only agent Edit, Rename and Delete show greyed with the reason; Move never shows.
     assert.match(html, /\.btn\.locked \{ opacity: 0\.45; cursor: not-allowed; \}/);
     assert.match(html, /\['edit-btn', 'rename-btn', 'del-btn'\]\.forEach[\s\S]{0,120}classList\.toggle\('locked', lockedAgent\)/);
@@ -3920,6 +4185,24 @@ describe('page: agents, run arguments and console per board', () => {
     assert.match(html, /'Read-only: the agent still uses the default API key' \+\s*'<button type="button" class="key-change" onclick="changeAgentKey\(\)">/);
     assert.match(html, /#upload-hint \.key-change \{[^}]*border: 0;/);
     assert.match(html, /async function changeAgentKey\(\)[\s\S]{0,900}'\/api\/agents\/key\?dev='/);
+  });
+
+  test('ctrlPi cloud: the menu line after Connect a ctrlPi agent, a grey pill when signed out, the token on its calls', () => {
+    assert.match(html, /id="add-agent-btn"[^\n]*\n\s*<button id="cloud-btn" onclick="closeMenu\(\); toggleCloud\(\)">Connect ctrlPi cloud<\/button>/);
+    assert.match(html, /on \? 'Disconnect ctrlPi cloud' : 'Connect ctrlPi cloud'/);
+    assert.match(html, /capabilities: \{ console: false, run: false \}, serial: '', firmwareLabel: 'ctrlPi cloud'/);
+    assert.match(html, /'ctrlPi cloud: signed out\. Click to sign in\.'/);
+    assert.match(html, /You must sign in to connect ctrlPi cloud\./);
+    assert.match(html, /toast\('This account is blocked\.', true\)/);
+    assert.match(html, /if \(requestDev === 'cloud' && askAuth\)[^\n]*'X-Ask-Token': askAuth\.token/);
+    assert.match(html, /if \(isCloudDevice\(nextDevice\) && cloudGrey\(\)\) \{ await cloudSignin\(\); return false; \}/);
+  });
+
+  test('ctrlPi cloud on the welcome screen: Open, Connect, or Sign in to connect, after Read the guide', () => {
+    assert.match(html, /onclick="showReadme\(\)">Read the guide<\/button>\n[^\n]*\n\s*<p id="welcome-cloud"><\/p>/);
+    assert.match(html, /var label = open \? 'Open ctrlPi cloud' : askAuth \? 'Connect ctrlPi cloud' : 'Sign in to connect ctrlPi cloud';/);
+    assert.match(html, /if \(cloudOn && !cloudGrey\(\)\) \{ await selectDev\('cloud'\); return; \}\n\s*if \(!askAuth\) \{ await cloudSignin\(\); return; \}\n\s*cloudSignedIn\(\);/);
+    assert.match(html, /if \(askAuth && cloudProblem === 'blocked'\) \{ el\.innerHTML = ''; return; \}/);
   });
 
   test('the question panel hides only while the selected device has no files', () => {

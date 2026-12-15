@@ -3134,8 +3134,11 @@ async function resetBoard(dev, hard = false) {
     port._emit('sys', '[hard reset]\n');
     return { ok: true, hard: true };
   }
-  // A soft reset is an empty command followed by an immediate release.
-  await port.command(async () => {});
+  // A soft reset is an empty command followed by an immediate release. A program still
+  // running (one the assistant started, say) holds the queue, so after 1.5 s it is interrupted.
+  const queued = port.command(async () => {});
+  const timer = setTimeout(() => { if (port.busy) interruptBoard(dev).catch(() => {}); }, 1500);
+  try { await queued; } finally { clearTimeout(timer); }
   await port.releaseNow();
   port._emit('sys', '[soft reset, program restarted]\n');
   return { ok: true };
@@ -3355,11 +3358,24 @@ function askClientKey(file) {
 }
 
 function saveAskClientKey(file, key) {
+  saveAsk(file, { client_key: key });
+}
+
+// Approved Build with AI: ask.approved, or a client key (which an Approve got). Approve is kept even when
+// api.ctrlpi.com had no key to give (the IP's daily limit), so the panel offers sign-in, not Approve again.
+function askApproved(file) {
+  return !!askClientKey(file) || loadOwnConfig(file).ask?.approved === true;
+}
+
+function saveAsk(file, fields) {
   const own = loadOwnConfig(file);
-  own.ask = { ...(own.ask && typeof own.ask === 'object' ? own.ask : {}), client_key: key };
+  own.ask = { ...(own.ask && typeof own.ask === 'object' ? own.ask : {}), ...fields };
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(own, null, 4));
 }
+
+// The answer to a call to the assistant before the user approved Build with AI.
+const ASK_CONSENT_REQUIRED = { error: 'Approve Build with AI first.', code: 'consent_required' };
 
 // A sign-in token the page sends (each browser keeps its own), or ''.
 function askToken(req) {
@@ -4539,9 +4555,27 @@ function saveSharedAgent(file, entry) {
   fs.writeFileSync(target, JSON.stringify(all, null, 4));
 }
 
+// The agents added to Pico Bay, without keys: a key is only ever read from the shared file.
 function ownAgents(file) {
   const list = loadOwnConfig(file).agents;
-  return Array.isArray(list) ? list.filter(a => a && typeof a.ip === 'string' && Number.isInteger(a.port)) : [];
+  return Array.isArray(list)
+    ? list.filter(a => a && typeof a.ip === 'string' && Number.isInteger(a.port)).map(({ api_key, ...a }) => a)
+    : [];
+}
+
+// An agent's key in the shared agents-config.json: its entry at the same ip and port, else by name.
+function sharedKey(file, agent) {
+  const list = sharedAgents(file);
+  const entry = list.find(a => a.ip === agent.ip && (Number(a.port) || AGENT_PORT) === agent.port)
+    || list.find(a => agent.name && a.name === agent.name);
+  return String(entry?.api_key || '');
+}
+
+// An added agent with the key to call it with.
+function keyedAgent(file, dev) {
+  const agent = ownAgents(file).find(a => agentDev(a) === dev);
+  if (!agent) throw httpError(404, 'Agent not found');
+  return { ...agent, api_key: sharedKey(file, agent) };
 }
 
 function saveOwnAgents(file, list) {
@@ -4585,10 +4619,16 @@ async function agentCall(agent, method, route, body, timeout = 10000) {
   return { status: response.status, data: data && typeof data === 'object' ? data : {} };
 }
 
+// Whether an agent refused the key: every agent answers 403 "Invalid or missing Api-Key header"
+// (403 also refuses script writes, with another message); 401 is kept for any that answer it.
+function keyRefused(status, data) {
+  return status === 401 || (status === 403 && /Api-Key/i.test(String(data.detail || data.error || '')));
+}
+
 // An agent's answer as an error for the page, in plain words.
 function agentError(status, data, agent) {
   const said = String(data.detail || data.error || '').slice(0, 200);
-  if (status === 401) return httpError(401, 'The agent refused the key. Check its API key.');
+  if (keyRefused(status, data)) return Object.assign(httpError(401, 'The agent refused the key. Check its API key.'), { code: 'wrong_key' });
   if (status === 403) {
     const write = agentWriteState.get(agentDev(agent));
     return httpError(403, write === 'default_key' ? 'Change the agent\'s API key from the default to edit its scripts.'
@@ -4657,7 +4697,7 @@ async function agentChoices(file, scan) {
   }
   for (const a of ownAgents(file)) {
     const port = Number(a.port) || AGENT_PORT;
-    known.set(a.ip + ':' + port, { ip: a.ip, port, key: true, added: true });
+    known.set(a.ip + ':' + port, { ip: a.ip, port, key: !!sharedKey(file, a), added: true });
   }
   const addresses = new Map(known);
   if (scan) {
@@ -4673,39 +4713,39 @@ async function agentChoices(file, scan) {
   });
 }
 
-// Adds an agent once its key works: the typed key, else the one the shared file or this
-// config holds. Answers 401 { code: 'key_needed' } when there is none or it is refused.
+// Adds an agent once its key works: the typed key, else the one the shared file holds. Answers
+// 401 { code: 'key_needed' } when there is none or it is refused. The key is kept only in the
+// shared file; this config keeps the agent's name and details. Adding an added agent again with a
+// new key is how the page repairs a key that changed on the agent.
 async function addAgent(file, input) {
   const ip = String(input.ip || '').trim();
   const port = Number(input.port) || AGENT_PORT;
   if (!net.isIPv4(ip) || port < 1 || port > 65535) throw httpError(400, 'Give the agent\'s IPv4 address and port.');
   const known = [...ownAgents(file), ...sharedAgents(file)].find(a => a.ip === ip && (Number(a.port) || AGENT_PORT) === port);
-  const key = typeof input.key === 'string' && input.key.trim() ? input.key.trim() : String(known?.api_key || '');
+  const key = typeof input.key === 'string' && input.key.trim() ? input.key.trim() : sharedKey(file, { ip, port, name: known?.name });
   const keyError = () => Object.assign(httpError(401, key ? 'The agent refused this key.' : 'Enter the agent\'s API key.'), { code: 'key_needed' });
   if (!key) throw keyError();
   const agent = { ip, port, api_key: key };
   const list = await agentCall(agent, 'GET', '/script/list');
-  if (list.status === 401) throw keyError();
+  if (keyRefused(list.status, list.data)) throw keyError();
   if (list.status === 404) throw httpError(400, 'This agent has no scripts API. Upgrade it to 0.9.28 or newer.');
   if (list.status !== 200) throw agentError(list.status, list.data, agent);
   const hello = await agentCall(agent, 'GET', '/hello').catch(() => ({ data: {} }));
   const info = (await agentCall(agent, 'GET', '/config/read').catch(() => ({ data: {} }))).data.agent || {};
   const name = String(hello.data.name || known?.name || ip).slice(0, 64);
-  const entry = { name, ip, port, api_key: key, platform: String(info.platform || ''), os: String(info.os || ''),
+  const entry = { name, ip, port, platform: String(info.platform || ''), os: String(info.os || ''),
     version: String(info.version || ''), serial: String(info.serial || '') };
+  saveSharedAgent(file, { ...entry, api_key: key });
   saveOwnAgents(file, [...ownAgents(file).filter(a => agentDev(a) !== agentDev(entry)), entry]);
   agentWriteState.set(agentDev(entry), list.data.write || '');
-  try { saveSharedAgent(file, entry); } catch { /* the shared file is a convenience */ }
   return listAgentDevices(file).find(d => d.dev === agentDev(entry));
 }
 
 // Changes an agent's API key (Change key, for an agent still on the default key, which refuses
 // script writes): POST /config/update { api_key } with the current key, then a check with the
-// new one. The new key is kept here and in the shared agents-config.json, so the other ctrlPi
-// tools follow. A key is 1 to 64 printable characters without spaces (it travels as a header).
+// new one. The new key is kept in the shared agents-config.json, so the other ctrlPi tools follow. A key is 1 to 64 printable characters without spaces (it travels as a header).
 async function changeAgentKey(file, dev, input) {
-  const agent = ownAgents(file).find(a => agentDev(a) === dev);
-  if (!agent) throw httpError(404, 'Agent not found');
+  const agent = keyedAgent(file, dev);
   const key = typeof input.key === 'string' ? input.key.trim() : '';
   if (!/^[\x21-\x7e]{1,64}$/.test(key)) throw httpError(400, 'A key is 1 to 64 letters, digits or symbols, without spaces.');
   if (key === CTRLPI_DEFAULT_KEY) throw httpError(400, 'Choose a key other than the default your-secret-key.');
@@ -4715,10 +4755,52 @@ async function changeAgentKey(file, dev, input) {
   const next = { ...agent, api_key: key };
   const list = await agentCall(next, 'GET', '/script/list');
   if (list.status !== 200) throw httpError(502, 'The agent did not accept the new key. Its key may now be unknown: check it on the agent.');
-  saveOwnAgents(file, ownAgents(file).map(a => agentDev(a) === dev ? next : a));
+  saveSharedAgent(file, next);
   agentWriteState.set(dev, String(list.data.write || ''));
-  try { saveSharedAgent(file, next); } catch { /* the shared file is a convenience */ }
   return listAgentDevices(file).find(d => d.dev === dev);
+}
+
+// The addresses to look for a lost agent at: every host of this machine's /24, on the agent's port.
+async function agentSweepAddresses(agent) {
+  const prefix = /^(\d+\.\d+\.\d+)\.\d+$/.exec(await lanIPv4());
+  if (!prefix) return [];
+  return Array.from({ length: 254 }, (_, i) => ({ ip: prefix[1] + '.' + (i + 1), port: agent.port }));
+}
+
+// One sweep per port at a time: agents lost together (the checks on page load) share it.
+const agentSweeps = new Map();
+function sweepAgents(port, addresses) {
+  if (!agentSweeps.has(port)) agentSweeps.set(port, liveAgents(addresses).finally(() => agentSweeps.delete(port)));
+  return agentSweeps.get(port);
+}
+
+// A lost agent (no /hello at its saved address), looked for on the LAN by its /hello name. Exactly
+// one answering that name, taking the saved key and (when known) showing the same serial, is the
+// agent at its new address: it is moved there, here and in the shared agents-config.json, and
+// { moved: { dev, ip, port } } is returned. None, several, or one that is not the same board:
+// nothing changes, and { why, code? } says what was found (several wait for the user to pick).
+async function relocateAgent(file, agent, sweep = agentSweepAddresses) {
+  if (!agent.name) return { why: 'not found on the LAN' };
+  const found = (await sweepAgents(agent.port, await sweep(agent)))
+    .filter(a => a.name === agent.name && !(a.ip === agent.ip && a.port === agent.port));
+  if (!found.length) return { why: 'not found on the LAN' };
+  if (found.length > 1) {
+    return { why: found.length + ' agents answer as ' + agent.name + ': open Connect a ctrlPi agent to pick one', code: 'agent_ambiguous' };
+  }
+  const next = { ...agent, ip: found[0].ip, port: found[0].port };
+  const at = next.ip + ':' + next.port;
+  const list = await agentCall(next, 'GET', '/script/list').catch(() => null);
+  if (!list || list.status !== 200) return { why: 'an agent named ' + agent.name + ' answers at ' + at + ' but refused the saved key' };
+  const info = (await agentCall(next, 'GET', '/config/read').catch(() => ({ data: {} }))).data.agent || {};
+  if (agent.serial && String(info.serial || '') !== agent.serial) {
+    return { why: 'the agent named ' + agent.name + ' at ' + at + ' is another device' };
+  }
+  const { api_key, ...entry } = next;
+  saveOwnAgents(file, ownAgents(file).map(a => agentDev(a) === agentDev(agent) ? entry : a));
+  saveSharedAgent(file, next);
+  agentWriteState.delete(agentDev(agent));
+  agentWriteState.set(agentDev(next), String(list.data.write || ''));
+  return { moved: { dev: agentDev(next), ip: next.ip, port: next.port } };
 }
 
 function removeAgent(file, dev) {
@@ -4730,8 +4812,7 @@ function removeAgent(file, dev) {
 // The file routes on an agent: the same paths and answers as on a board, for the flat
 // scripts/ folder. Folders, ZIP, restore, console and the board's own controls are refused.
 async function handleAgentRoute(p, q, req, res, configFile) {
-  const agent = ownAgents(configFile).find(a => agentDev(a) === q.dev);
-  if (!agent) throw httpError(404, 'Agent not found');
+  const agent = keyedAgent(configFile, q.dev);
   const dev = agentDev(agent);
   const name = value => {
     const clean = String(value || '').replace(/^\/+/, '');
@@ -4836,8 +4917,102 @@ async function handleAgentRoute(p, q, req, res, configFile) {
       removed.push(s.name);
     }
     sendJSON(res, 200, { ok: true, removed: removed.length, files: removed });
+  } else if (p === '/api/reset' && req.method === 'POST') {
+    // The agent's own /restart: the agent restarts in place, or with hard=1 the device reboots
+    // (a Pi needs a sudoers entry for /sbin/reboot; a Pico or ESP32 resets its chip).
+    const r = await agentCall(agent, 'POST', '/restart', q.hard === '1' ? { reboot: true } : {});
+    if (r.status !== 200) throw agentError(r.status, r.data, agent);
+    sendJSON(res, 200, { ok: true, status: String(r.data.status || '') });
   } else {
     throw httpError(400, 'Not available for a ctrlPi agent: it has one flat scripts folder.');
+  }
+}
+
+// ctrlPi cloud: the signed-in user's files on api.ctrlpi.com, through the same file routes as a
+// board. The page's sign-in token goes on as Bearer; nothing runs there.
+async function handleCloudRoute(p, q, req, res) {
+  const token = askToken(req);
+  const call = async (op, body) => {
+    if (!token) throw Object.assign(httpError(401, 'Sign in with Google to use ctrlPi cloud.'), { code: 'signin_required' });
+    const r = await callAskApi(askApiUrl('/v1/cloud/' + op), body, { token, timeout: 30000 });
+    if (r.status !== 200) {
+      const e = httpError(r.status, String((r.body && r.body.error) || 'ctrlPi cloud answered with HTTP ' + r.status + '.'));
+      if (r.body && r.body.code) e.code = r.body.code;
+      throw e;
+    }
+    return r.body;
+  };
+  const pathOf = value => {
+    const clean = cleanPath(value);
+    if (!clean) throw httpError(400, 'Bad path');
+    return clean;
+  };
+  const read = async file => Buffer.from(String((await call('read', { path: file })).content || ''), 'base64');
+  const entries = async () => {
+    const data = await call('list');
+    return (Array.isArray(data.files) ? data.files : []).filter(f => f && typeof f.path === 'string');
+  };
+  if (p === '/api/files') {
+    const data = await call('list');
+    const files = (Array.isArray(data.files) ? data.files : []).filter(f => f && typeof f.path === 'string').map(f => {
+      const cut = f.path.lastIndexOf('/');
+      return { path: f.path, name: f.path.slice(cut + 1), dir: cut < 0 ? '' : f.path.slice(0, cut), isDir: !!f.is_dir,
+        size: Number(f.size) || 0, mtime: Math.floor((Date.parse(f.updated || '') || 0) / 1000) };
+    });
+    sendJSON(res, 200, { files, stats: null, cloud: { used: Number(data.used) || 0, limit_mb: data.limit_mb, file_kb: data.file_kb, max_files: data.max_files } });
+  } else if (p === '/api/file' && req.method === 'GET') {
+    const file = pathOf(q.path);
+    const buf = await read(file);
+    if (q.download === '1') {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + file.split('/').pop().replace(/"/g, '') + '"',
+        'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      res.end(buf);
+      return;
+    }
+    const text = asText(buf);
+    sendJSON(res, 200, { path: file, size: buf.length, binary: text === null, text: text || '' });
+  } else if (p === '/api/file' && (req.method === 'PUT' || req.method === 'POST')) {
+    const file = pathOf(q.path);
+    const body = await readBody(req, 1024 * 1024).catch(() => { throw httpError(413, 'The file is too large for ctrlPi cloud.'); });
+    const data = await call('write', { path: file, content: body.toString('base64') });
+    sendJSON(res, 200, { ok: true, size: Number(data.size) || body.length });
+  } else if (p === '/api/file' && req.method === 'DELETE') {
+    await call('delete', { path: pathOf(q.path) });
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/mkdir' && req.method === 'POST') {
+    const folder = pathOf(q.path);
+    const have = (await entries()).find(f => f.path === folder);
+    if (have && !have.is_dir) throw httpError(409, 'Something with that name already exists');
+    if (!have) await call('mkdir', { path: folder });
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/touch' && req.method === 'POST') {
+    const file = pathOf(q.path);
+    if ((await entries()).some(f => f.path === file)) throw httpError(409, 'Something with that name already exists');
+    await call('write', { path: file, content: '' });
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/rename' && req.method === 'POST') {
+    await call('rename', { path: pathOf(q.path), to: pathOf(q.to) });
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/zip' || p === '/api/download-all') {
+    const zip = [];
+    for (const f of await entries()) {
+      if (!f.is_dir) zip.push({ path: f.path, content: await read(f.path), mtime: Math.floor((Date.parse(f.updated || '') || Date.now()) / 1000) });
+    }
+    const zipBuf = createZipBuffer(zip);
+    const zipName = 'ctrlPi_cloud_' + new Date().toISOString().slice(0, 10) + '.zip';
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="' + zipName + '"',
+      'Content-Length': zipBuf.length, 'Cache-Control': 'no-store' });
+    res.end(zipBuf);
+  } else if (p === '/api/restore' && req.method === 'POST') {
+    const files = parseRestoreZip(await readBody(req, 16 * 1024 * 1024)).map(e => ({ path: pathOf(e.path), content: e.content }));
+    for (const f of files) await call('write', { path: f.path, content: f.content.toString('base64') });
+    sendJSON(res, 200, { ok: true, restored: files.length, files: files.map(f => f.path) });
+  } else if (p === '/api/clean' && req.method === 'POST') {
+    const top = (await entries()).filter(f => !f.path.includes('/'));
+    for (const f of top) await call('delete', { path: f.path });
+    sendJSON(res, 200, { ok: true, removed: top.length, files: top.map(f => f.path) });
+  } else {
+    throw httpError(400, 'Not available for ctrlPi cloud: it keeps files, nothing runs there.');
   }
 }
 
@@ -5179,12 +5354,21 @@ function createServer(options = {}) {
       sendJSON(res, 200, await changeAgentKey(configFile, q.dev, input));
       return;
     }
-    // Whether an added agent answers, before the page opens it: its /hello within 2 s.
+    // Whether an added agent answers, before the page opens it: its /hello within 2 s, then
+    // its script list with the key (401 { code: 'wrong_key' } when the agent refuses it).
     if (p === '/api/agents/check' && req.method === 'GET') {
-      const agent = ownAgents(configFile).find(a => agentDev(a) === q.dev);
-      if (!agent) throw httpError(404, 'Agent not found');
-      const r = await agentCall(agent, 'GET', '/hello', undefined, AGENT_CHECK_MS);
-      if (r.status !== 200) throw httpError(502, 'The agent does not answer at ' + agent.ip + ':' + agent.port);
+      const agent = keyedAgent(configFile, q.dev);
+      const r = await agentCall(agent, 'GET', '/hello', undefined, AGENT_CHECK_MS).catch(() => null);
+      if ((!r || r.status !== 200) && q.find === '0') throw httpError(502, 'The agent does not answer at ' + agent.ip + ':' + agent.port);
+      if (!r || r.status !== 200) {
+        // Its address may have changed (DHCP): look for it on the LAN by name.
+        const found = await relocateAgent(configFile, agent, options.agentSweep);
+        if (found.moved) { sendJSON(res, 200, { ok: true, moved: found.moved }); return; }
+        throw Object.assign(httpError(502, 'The agent does not answer at ' + agent.ip + ':' + agent.port + ' (' + found.why + ')'),
+          found.code ? { code: found.code } : {});
+      }
+      const list = await agentCall(agent, 'GET', '/script/list');
+      if (keyRefused(list.status, list.data)) throw agentError(list.status, list.data, agent);
       sendJSON(res, 200, { ok: true });
       return;
     }
@@ -5239,6 +5423,8 @@ function createServer(options = {}) {
             })),
         }));
       }
+      // Nothing leaves this computer before the user approved Build with AI (which got the client key).
+      if (!askApproved(configFile)) { sendJSON(res, 403, ASK_CONSENT_REQUIRED); return; }
       // The page's Stop drops this request: the call to the assistant is cancelled with it.
       const stop = new AbortController();
       res.on('close', () => { if (!res.writableFinished) stop.abort(); });
@@ -5250,8 +5436,17 @@ function createServer(options = {}) {
     }
 
     // The question panel's quota (no question asked): free questions left, or the signed-in user.
-    // A client key api.ctrlpi.com sends along is kept for this installation.
+    // Without a client key it answers { consent: false } itself, and nothing is sent: the page shows
+    // the approval card, whose Approve sends { approve: true } to get the key from api.ctrlpi.com.
+    // The key and the approval (ask.approved) are kept for this installation; without a key the quota
+    // call asks for one again, and api.ctrlpi.com says key_limit while the IP has had its keys for the day.
     if (p === '/api/ask/quota' && req.method === 'POST') {
+      if (!askApproved(configFile)) {
+        let input = null;
+        try { input = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { /* not approved */ }
+        if (input?.approve !== true) { sendJSON(res, 200, { consent: false }); return; }
+        try { saveAsk(configFile, { approved: true }); } catch { /* asked again next time */ }
+      }
       const answer = await callAskApi(askApiUrl('/v1/quota'), {}, { key: askClientKey(configFile), token: askToken(req) });
       if (typeof answer.body.client_key === 'string') {
         try { saveAskClientKey(configFile, answer.body.client_key); } catch { /* asked again next time */ }
@@ -5264,6 +5459,7 @@ function createServer(options = {}) {
     // Google sign-in on api.ctrlpi.com: start gives a code and the page to open, poll gives the
     // token once the user signed in there (the page keeps it), signout ends it.
     if (p === '/api/ask/signin/start' && req.method === 'POST') {
+      if (!askApproved(configFile)) { sendJSON(res, 403, ASK_CONSENT_REQUIRED); return; }
       const answer = await callAskApi(askApiUrl('/v1/signin/start'), {});
       if (answer.status === 200 && !String(answer.body.url || '').startsWith(askApiUrl('/signin?'))) {
         sendJSON(res, 502, { error: 'The sign-in page could not be opened.' });
@@ -5282,6 +5478,16 @@ function createServer(options = {}) {
     }
     if (p === '/api/ask/signout' && req.method === 'POST') {
       const answer = await callAskApi(askApiUrl('/v1/signout'), {}, { token: askToken(req) });
+      sendJSON(res, answer.status, answer.body);
+      return;
+    }
+
+    // The signed-in user's ctrlPi key (?op=status, read or new): the page saves it as ctrlpi.key.
+    if (p === '/api/ask/key' && req.method === 'POST') {
+      if (!['status', 'read', 'new'].includes(q.op)) { sendJSON(res, 400, { error: 'op must be status, read or new' }); return; }
+      const token = askToken(req);
+      if (!token) { sendJSON(res, 401, { error: 'Sign in with Google to use a ctrlPi key.', code: 'signin_required' }); return; }
+      const answer = await callAskApi(askApiUrl('/v1/key/' + q.op), {}, { token });
       sendJSON(res, answer.status, answer.body);
       return;
     }
@@ -5356,6 +5562,12 @@ function createServer(options = {}) {
       // The console needs a connected board.
       if (!dev || !listDevs().includes(dev)) { res.writeHead(404); res.end(); return; }
       await attachConsole(dev, res);
+      return;
+    }
+
+    // ctrlPi cloud: the signed-in user's files on api.ctrlpi.com.
+    if (p.startsWith('/api/') && q.dev === 'cloud') {
+      await handleCloudRoute(p, q, req, res);
       return;
     }
 
@@ -5553,7 +5765,7 @@ function createServer(options = {}) {
     res.end('Not found');
   } catch (e) {
     if (p !== '/mcp') reportError(req.method + ' ' + p, q.dev, e);
-    if (!res.headersSent) sendJSON(res, e.status || 500, { error: String(e.message || e) });
+    if (!res.headersSent) sendJSON(res, e.status || 500, { error: String(e.message || e), ...(e.code ? { code: e.code } : {}) });
     else try { res.end(); } catch { /* already closed */ }
   }
   });
