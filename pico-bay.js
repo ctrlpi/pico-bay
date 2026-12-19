@@ -2763,6 +2763,18 @@ async function initializeEspStorage(dev) {
 }
 
 // Hex encoding preserves binary data through the text REPL.
+// The ctrlPi API's version on a board: app.mpy keeps it as a string constant near its start
+// ("0.9.71", or "0.9.71b" from the workspace upload), so its first 512 bytes are enough. '' when unknown.
+async function ctrlpiVersion(dev) {
+  const p = getPort(dev);
+  const code = ['import binascii', "_f = open('/app.mpy', 'rb')", "print('PVD' + binascii.hexlify(_f.read(512)).decode())", '_f.close()'].join('\n');
+  const { out, err } = await p.command(port => port.exec(code, { timeout: 10000 }));
+  if (err.trim()) return '';
+  const m = /PVD([0-9a-fA-F]*)/.exec(cleanReplOutput(out));
+  const head = m ? Buffer.from(m[1], 'hex').toString('latin1') : '';
+  return (/\x00.(\d+\.\d+\.\d+[A-Za-z0-9]*)\x00/.exec(head) || [])[1] || '';
+}
+
 async function readFile(dev, file) {
   const root = await mountedCircuitRoot(dev);
   // A mounted volume is read directly; a failure there drops the volume cache and
@@ -4596,7 +4608,7 @@ function listAgentDevices(file) {
     const dev = agentDev(a);
     const write = agentWriteState.get(dev);
     return { dev, label: a.name || a.ip, ip: a.ip, port: a.port, platform: a.platform || '', os: a.os || '',
-      version: a.version || '', serial: a.serial || '', readOnly: !!write && write !== 'enabled', write: write || '' };
+      version: a.version || '', serial: a.serial || '', ram: a.ram || '', flash: a.flash || '', readOnly: !!write && write !== 'enabled', write: write || '' };
   });
 }
 
@@ -4734,7 +4746,7 @@ async function addAgent(file, input) {
   const info = (await agentCall(agent, 'GET', '/config/read').catch(() => ({ data: {} }))).data.agent || {};
   const name = String(hello.data.name || known?.name || ip).slice(0, 64);
   const entry = { name, ip, port, platform: String(info.platform || ''), os: String(info.os || ''),
-    version: String(info.version || ''), serial: String(info.serial || '') };
+    version: String(info.version || ''), serial: String(info.serial || ''), ram: String(info.ram || ''), flash: String(info.flash || '') };
   saveSharedAgent(file, { ...entry, api_key: key });
   saveOwnAgents(file, [...ownAgents(file).filter(a => agentDev(a) !== agentDev(entry)), entry]);
   agentWriteState.set(agentDev(entry), list.data.write || '');
@@ -4774,20 +4786,38 @@ function sweepAgents(port, addresses) {
   return agentSweeps.get(port);
 }
 
-// A lost agent (no /hello at its saved address), looked for on the LAN by its /hello name. Exactly
-// one answering that name, taking the saved key and (when known) showing the same serial, is the
-// agent at its new address: it is moved there, here and in the shared agents-config.json, and
-// { moved: { dev, ip, port } } is returned. None, several, or one that is not the same board:
-// nothing changes, and { why, code? } says what was found (several wait for the user to pick).
+// A lost agent (no /hello at its saved address), looked for by its /hello name: first at the
+// address the shared agents-config.json holds for that name (another ctrlPi tool may have repaired
+// it), then on the LAN, swept twice when the first sweep finds no agent of that name (a busy LAN
+// drops answers). Exactly one answering that name, taking the saved key and (when known) showing
+// the same serial, is the agent at its new address: it is moved there, here and in the shared
+// agents-config.json, and { moved: { dev, ip, port } } is returned. None, several, or one that is
+// not the same board: nothing changes, and { why, code? } says what was found (several wait for
+// the user to pick).
 async function relocateAgent(file, agent, sweep = agentSweepAddresses) {
   if (!agent.name) return { why: 'not found on the LAN' };
-  const found = (await sweepAgents(agent.port, await sweep(agent)))
-    .filter(a => a.name === agent.name && !(a.ip === agent.ip && a.port === agent.port));
+  const elsewhere = a => !(a.ip === agent.ip && a.port === agent.port);
+  const known = sharedAgents(file).filter(a => a.name === agent.name)
+    .map(a => ({ ip: a.ip, port: Number(a.port) || AGENT_PORT })).filter(elsewhere);
+  for (const a of known) {
+    if (await agentHello(a.ip, a.port) !== agent.name) continue;
+    const moved = await moveAgentTo(file, agent, a);
+    if (moved.moved) return moved;
+  }
+  const named = list => list.filter(a => a.name === agent.name && elsewhere(a));
+  let found = named(await sweepAgents(agent.port, await sweep(agent)));
+  if (!found.length) found = named(await sweepAgents(agent.port, await sweep(agent)));
   if (!found.length) return { why: 'not found on the LAN' };
   if (found.length > 1) {
     return { why: found.length + ' agents answer as ' + agent.name + ': open Connect a ctrlPi agent to pick one', code: 'agent_ambiguous' };
   }
-  const next = { ...agent, ip: found[0].ip, port: found[0].port };
+  return moveAgentTo(file, agent, found[0]);
+}
+
+// Moves a lost agent to an address where an agent of its name answers, once it takes the saved
+// key and (when one is saved) shows the same serial: { moved } or { why }.
+async function moveAgentTo(file, agent, to) {
+  const next = { ...agent, ip: to.ip, port: to.port };
   const at = next.ip + ':' + next.port;
   const list = await agentCall(next, 'GET', '/script/list').catch(() => null);
   if (!list || list.status !== 200) return { why: 'an agent named ' + agent.name + ' answers at ' + at + ' but refused the saved key' };
@@ -4833,11 +4863,24 @@ async function handleAgentRoute(p, q, req, res, configFile) {
   if (p === '/api/files') {
     const data = await call('GET', '/script/list');
     agentWriteState.set(dev, String(data.write || ''));
+    // The agent's details as they are now, so an upgrade shows: saved when they changed. An agent
+    // older than 0.9.70 sends no ram / flash (""), and one that does not answer keeps what is saved.
+    let own = ownAgents(configFile).find(a => agentDev(a) === dev);
+    const info = (await agentCall(agent, 'GET', '/config/read').catch(() => ({ data: {} }))).data.agent;
+    if (own && info && info.version) {
+      const fresh = {};
+      for (const k of ['platform', 'os', 'version', 'ram', 'flash']) fresh[k] = String(info[k] || '');
+      if (Object.keys(fresh).some(k => own[k] !== fresh[k])) {
+        own = { ...own, ...fresh };
+        saveOwnAgents(configFile, ownAgents(configFile).map(a => agentDev(a) === dev ? own : a));
+      }
+    }
     const files = (Array.isArray(data.scripts) ? data.scripts : []).filter(s => s && typeof s.name === 'string').map(s => ({
       path: s.name, name: s.name, dir: '', isDir: false, size: Number(s.size) || 0,
       mtime: Math.floor((Date.parse(String(s.modified || '').replace(' ', 'T') + 'Z') || 0) / 1000),
     }));
-    sendJSON(res, 200, { files, stats: null, write: String(data.write || '') });
+    sendJSON(res, 200, { files, stats: null, write: String(data.write || ''), ram: own ? own.ram || '' : '', flash: own ? own.flash || '' : '',
+      version: own ? own.version || '' : '', platform: own ? own.platform || '' : '', os: own ? own.os || '' : '' });
   } else if (p === '/api/file' && req.method === 'GET') {
     const file = name(q.path);
     const text = await read(file);
@@ -5598,6 +5641,12 @@ function createServer(options = {}) {
         return;
       }
       sendJSON(res, 200, await initializeStorage(dev));
+      return;
+    }
+
+    // The ctrlPi API's version on the board, from the head of its app.mpy (the folder view's card).
+    if (p === '/api/ctrlpi/version' && req.method === 'GET') {
+      sendJSON(res, 200, { version: await ctrlpiVersion(dev) });
       return;
     }
 

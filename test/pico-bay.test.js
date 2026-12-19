@@ -955,9 +955,11 @@ describe('pure helpers', () => {
     // The link becomes the ESP32 pinout while an ESP32 is selected.
     assert.match(html, /pinoutLink\.textContent = espBoard \? 'ESP32 Pinout ↗' : 'Pico\/ESP32 Pinout ↗';/);
     assert.match(html, /'An agent stops a script itself: after 15 s on a Pi; on a Pico or ESP32 use Restart agent'/);
+    // The ctrlPi key goes in scripts/ on a board with the ctrlPi API installed (it runs scripts from there).
+    assert.match(html, /var agentOnBoard = !isFolderDevice\(device\) && top\('app\.mpy'\) && top\('config\.json'\);\s*var keyPath = agentOnBoard \? 'scripts\/ctrlpi\.key' : 'ctrlpi\.key';/);
     // The two reset lines follow the device: an agent's restart and reboot.
     assert.match(html, /softBtn\.textContent = agentSelected \? 'Restart agent' : 'Soft reset \(restart\)';/);
-    assert.match(html, /hardBtn\.textContent = agentSelected \? 'Reboot ' \+ \(device\.agent\.platform \|\| 'device'\) : 'Hard reset \(reconnect\)';/);
+    assert.match(html, /hardBtn\.textContent = agentSelected \? 'Reboot ' \+ \(device\.label \|\| 'device'\) : 'Hard reset \(reconnect\)';/);
     assert.match(html, /if \(isAgentDevice\(currentDevice\(\)\)\) return agentReset\(currentDevice\(\), hard\);/);
     // Run on a file that is not code asks first.
     assert.match(html, /!\/\\\.\(py\|sh\|js\)\$\/i\.test\(ranPath\) && !await confirmDialog\(/);
@@ -1714,7 +1716,11 @@ describe('ctrlPi API install', () => {
     // An ESP32 chip other than the classic, S3 and C3 is offered, with a note in the form.
     assert.match(page, /var ctrlPiUnofficial = ctrlPiKind === 'esp32' && /);
     assert.match(page, /<div id="ctrlpi-unofficial" hidden /);
-    assert.match(page, /#menu button\.danger:disabled, #menu #ctrlpi-install-btn:disabled \{ color: #8c959f !important; \}/);
+    assert.match(page, /#menu button\.danger:disabled, #menu #ctrlpi-install-btn:disabled, #menu #key-btn:disabled \{ color: #8c959f !important; \}/);
+    // Install ctrlPi API sits just above the key item, both blue; a board with the agent gets Reinstall.
+    assert.ok(page.indexOf('id="ctrlpi-install-btn"') < page.indexOf('id="key-btn"'));
+    assert.match(page, /<button id="key-btn" style="color: #0969da;"/);
+    assert.match(page, /\(top\('app\.mpy'\) && top\('config\.json'\) \? 'Reinstall' : 'Install'\) \+ ' ctrlPi API'/);
   });
 
   test('the form shows the default key in grey and does not require one', () => {
@@ -3693,6 +3699,7 @@ describe('ctrlPi agents', () => {
     const scripts = { 'cpu-temp.sh': 'echo 47.8\n' };
     const seen = [];
     let key = 'k3y';
+    const info = { platform: 'Pi 5 B Rev 1.1', os: 'Bookworm 64-bit', version: '0.9.53', serial: 'abc123' };
     const agent = http.createServer((req, res) => {
       let data = '';
       req.on('data', c => { data += c; });
@@ -3705,7 +3712,7 @@ describe('ctrlPi agents', () => {
         const name = decodeURIComponent(req.url.split('/').pop());
         if (req.url === '/restart') return send(200, { status: body.reboot ? 'rebooting' : 'restarting' });
         if (req.url === '/config/update') { if (typeof body.api_key === 'string' && body.api_key) { key = body.api_key; write = 'enabled'; } return send(200, { ok: true }); }
-        if (req.url === '/config/read') return send(200, { name: 'garden', agent: { platform: 'Pi 5 B Rev 1.1', os: 'Bookworm 64-bit', version: '0.9.53', serial: 'abc123' } });
+        if (req.url === '/config/read') return send(200, { name: 'garden', agent: info });
         if (req.url === '/script/list') return send(200, { scripts: Object.keys(scripts).sort().map(n => ({ name: n, size: scripts[n].length, modified: '2026-12-01 10:00:00' })), write });
         if (req.url.startsWith('/script/read/')) return name in scripts ? send(200, { name, content: scripts[name] }) : send(404, { detail: 'Script not found' });
         if (req.url.startsWith('/script/write/')) {
@@ -3741,8 +3748,21 @@ describe('ctrlPi agents', () => {
         body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body) });
       return { status: response.status, body: await response.json() };
     };
-    return { call, base, scripts, seen, dir, configFile, port: agent.address().port };
+    return { call, base, scripts, seen, dir, configFile, info, port: agent.address().port };
   }
+
+  test('an agent\'s file list brings its details up to date after an upgrade, and saves them', async t => {
+    const { call, info, port, configFile } = await setup(t);
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = '?dev=' + encodeURIComponent(dev);
+    assert.equal((await call('GET', '/api/files' + q)).body.version, '0.9.53');
+    Object.assign(info, { version: '0.9.71c', ram: '520KB', flash: '4MB' });
+    const list = (await call('GET', '/api/files' + q)).body;
+    assert.deepEqual([list.version, list.platform, list.ram, list.flash], ['0.9.71c', 'Pi 5 B Rev 1.1', '520KB', '4MB']);
+    const saved = JSON.parse(fs.readFileSync(configFile, 'utf8')).agents[0];
+    assert.deepEqual([saved.version, saved.ram, saved.serial], ['0.9.71c', '520KB', 'abc123']);
+    assert.equal((await call('GET', '/api/devices')).body.agents[0].version, '0.9.71c');
+  });
 
   test('adds an agent once its key works, and keeps the key out of the page', async t => {
     const { call, dir, port, configFile } = await setup(t);
@@ -3879,7 +3899,7 @@ describe('ctrlPi agents', () => {
   });
 
   test('checks an agent with /hello and its key: ok while it answers, a 502 naming it once it is offline', async t => {
-    const { call, seen, port, configFile } = await setup(t);
+    const { call, seen, port, configFile, dir } = await setup(t);
     const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
     const q = '?dev=' + encodeURIComponent(dev);
     seen.length = 0;
@@ -3894,11 +3914,45 @@ describe('ctrlPi agents', () => {
     await new Promise(resolve => closed.close(resolve));
     own.agents[0].port = deadPort;
     fs.writeFileSync(configFile, JSON.stringify(own));
+    const sharedFile = path.join(dir, 'agents-config.json');
+    const shared = JSON.parse(fs.readFileSync(sharedFile, 'utf8'));
+    shared.agents[0].port = deadPort;
+    fs.writeFileSync(sharedFile, JSON.stringify(shared));
     const started = Date.now();
     const offline = await call('GET', '/api/agents/check?dev=' + encodeURIComponent('agent:127.0.0.1:' + deadPort));
     assert.equal(offline.status, 502);
     assert.equal(offline.body.error, 'The agent does not answer at 127.0.0.1:' + deadPort + ' (not found on the LAN)');
     assert.ok(Date.now() - started < 3000, 'answers within the 2 s check');
+  });
+
+  test('a lost agent is tried first at the shared file\'s address, then swept twice', async t => {
+    let sweeps = 0;
+    let sweepAnswers = [];
+    const { call, dir, port, configFile } = await setup(t, { sweep: async () => { sweeps++; return sweepAnswers.shift() || []; } });
+    await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' });
+    const closed = http.createServer();
+    await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
+    const deadPort = closed.address().port;
+    await new Promise(resolve => closed.close(resolve));
+    const loseHere = () => {
+      const own = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+      own.agents[0].port = deadPort;
+      fs.writeFileSync(configFile, JSON.stringify(own));
+    };
+    const lost = '/api/agents/check?dev=' + encodeURIComponent('agent:127.0.0.1:' + deadPort);
+    // Only pico-bay's own address is stale: the shared file's address answers, no sweep.
+    loseHere();
+    let r = await call('GET', lost);
+    assert.deepEqual([r.status, r.body.moved && r.body.moved.port, sweeps], [200, port, 0]);
+    // Stale in both: the first sweep misses it (a busy LAN), the second finds it.
+    loseHere();
+    const sharedFile = path.join(dir, 'agents-config.json');
+    const shared = JSON.parse(fs.readFileSync(sharedFile, 'utf8'));
+    shared.agents[0].port = deadPort;
+    fs.writeFileSync(sharedFile, JSON.stringify(shared));
+    sweepAnswers = [[], [{ ip: '127.0.0.1', port }]];
+    r = await call('GET', lost);
+    assert.deepEqual([r.status, r.body.moved && r.body.moved.port, sweeps], [200, port, 2]);
   });
 
   test('restarts and reboots an agent through its /restart, and checks it quietly', async t => {
@@ -3927,10 +3981,15 @@ describe('ctrlPi agents', () => {
     await new Promise(resolve => closed.listen(0, '127.0.0.1', resolve));
     const deadPort = closed.address().port;
     await new Promise(resolve => closed.close(resolve));
+    // Lost here and in the shared file, so only the LAN sweep can find it.
+    const sharedFile = path.join(dir, 'agents-config.json');
     const lose = changes => {
       const own = JSON.parse(fs.readFileSync(configFile, 'utf8'));
       Object.assign(own.agents[0], { port: deadPort }, changes);
       fs.writeFileSync(configFile, JSON.stringify(own));
+      const shared = JSON.parse(fs.readFileSync(sharedFile, 'utf8'));
+      shared.agents[0].port = deadPort;
+      fs.writeFileSync(sharedFile, JSON.stringify(shared));
     };
     const lost = '/api/agents/check?dev=' + encodeURIComponent('agent:127.0.0.1:' + deadPort);
     // Another agent with the same name: two answers, nothing moves.
@@ -4171,7 +4230,14 @@ describe('page: agents, run arguments and console per board', () => {
   });
 
   test('an agent: platform in the title, its menu items, greyed buttons and Change key', () => {
-    assert.match(html, /firmwareLabel: 'ctrlPi agent' \+ \(a\.platform \? ' on ' \+ a\.platform : ''\)/);
+    assert.match(html, /firmwareLabel: 'ctrlPi agent' \+ \(a\.platform \? ' on ' \+ shortPlatform\(a\.platform\) : ''\)/);
+    assert.match(html, /firmware \+= ' · ctrlPi ' \+ a\.version;/);
+    assert.match(html, /shortPlatform\(d\.agent\.platform\) : ''\) \+ ': scripts folder'/);
+    const shortPlatform = new Function(/function shortPlatform[\s\S]*?\n  }\n/.exec(html)[0] + 'return shortPlatform;')();
+    assert.equal(shortPlatform('Generic ESP32 module with ESP32'), 'ESP32');
+    assert.equal(shortPlatform('ESP32C3 module with ESP32-C3'), 'ESP32-C3');
+    assert.equal(shortPlatform('Raspberry Pi Pico 2 W with RP2350'), 'Pico 2 W');
+    assert.equal(shortPlatform('Raspberry Pi 5 Model B Rev 1.0'), 'Pi 5 Model B');
     // Restore from ZIP and Delete all files work on an agent's flat folder; New folder does not.
     assert.match(html, /class="[^"]*\bagent-ok\b[^"]*" onclick="pickRestore\(\)"/);
     assert.match(html, /class="[^"]*\bagent-ok\b[^"]*" onclick="doClean\(\)"/);
@@ -4198,11 +4264,20 @@ describe('page: agents, run arguments and console per board', () => {
     assert.match(html, /if \(isCloudDevice\(nextDevice\) && cloudGrey\(\)\) \{ await cloudSignin\(\); return false; \}/);
   });
 
-  test('ctrlPi cloud on the welcome screen: Open, Connect, or Sign in to connect, after Read the guide', () => {
-    assert.match(html, /onclick="showReadme\(\)">Read the guide<\/button>\n[^\n]*\n\s*<p id="welcome-cloud"><\/p>/);
-    assert.match(html, /var label = open \? 'Open ctrlPi cloud' : askAuth \? 'Connect ctrlPi cloud' : 'Sign in to connect ctrlPi cloud';/);
+  test('a folder with no README shows the tips as numbered steps, with the API key note on an agent', () => {
+    assert.match(html, /return '<div class="hstep ' \+ t\[0\] \+ '"><span class="hn">' \+ \(i \+ 1\) \+ '<\/span>/);
+    assert.match(html, /var key = agent \? '<div class="hkey">/);
+    assert.ok(html.includes('To edit over the API, the agent needs its own API key: the default your-secret-key allows read-only.'));
+    assert.ok(!html.includes('class="dtip'));
+  });
+
+  test('the welcome screen has three action cards: Rescan, Read the guide, ctrlPi cloud (Open, Connect, or Sign in)', () => {
+    const order = ['class="wcard blue" id="welcome-rescan-btn"', 'class="wcard green" onclick="showReadme()"', 'class="wcard purple" id="welcome-cloud"'].map(x => html.indexOf(x));
+    assert.ok(order[0] > 0);
+    assert.deepStrictEqual(order, [...order].sort((a, b) => a - b));
+    assert.match(html, /var label = open \? 'Open ctrlPi cloud' : askAuth \? 'Connect ctrlPi cloud' : 'Sign in to ctrlPi cloud';/);
+    assert.match(html, /el\.hidden = !!askAuth && cloudProblem === 'blocked';/);
     assert.match(html, /if \(cloudOn && !cloudGrey\(\)\) \{ await selectDev\('cloud'\); return; \}\n\s*if \(!askAuth\) \{ await cloudSignin\(\); return; \}\n\s*cloudSignedIn\(\);/);
-    assert.match(html, /if \(askAuth && cloudProblem === 'blocked'\) \{ el\.innerHTML = ''; return; \}/);
   });
 
   test('the question panel hides only while the selected device has no files', () => {

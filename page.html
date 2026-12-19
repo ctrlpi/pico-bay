@@ -63,6 +63,27 @@
   .pill.circuitpython .pico-icon { color: #bc4c00; }
   .pill.bootsel, .pill.busy { color: #cf222e; background: #ffebe9; border-color: rgba(207,34,46,0.5); }
   .pill.bad { color: #cf222e; border-color: rgba(207,34,46,0.4); }
+  /* A clicked pill while its device connects: a spinner in place of its icon, and a slow pulse. */
+  .pill.connecting { color: #0969da; background: #ddf4ff; border-color: #54aeff; animation: pill-pulse 1.2s ease-in-out infinite; }
+  .pill.connecting > svg:first-child { display: none; }
+  .pill.connecting::before { content: ''; flex: none; width: 10px; height: 10px; border: 2px solid currentColor;
+    border-right-color: transparent; border-radius: 50%; animation: refresh-spin .7s linear infinite; }
+  @keyframes pill-pulse { 50% { box-shadow: 0 0 0 4px rgba(84,174,255,.25); } }
+  /* "Connecting to ..." over the main panel until the device opens or fails. */
+  #conn-layer { position: fixed; z-index: 150; display: none; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.72); backdrop-filter: blur(1px); }
+  #conn-layer.on { display: flex; }
+  #conn-layer .conn-card { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 12px; background: #fff;
+    border: 1px solid #d0d7de; box-shadow: 0 8px 24px rgba(31,35,40,.12); max-width: 80%; }
+  #conn-layer .conn-spin { flex: none; width: 22px; height: 22px; border: 3px solid #54aeff; border-right-color: transparent;
+    border-radius: 50%; animation: refresh-spin .7s linear infinite; }
+  #conn-layer b { display: block; font-size: 15px; color: #1f2328; }
+  #conn-layer span { font-size: 13px; color: #57606a; }
+  body.dark-mode #conn-layer, html.dark-mode #conn-layer { background: rgba(13,17,23,.72); }
+  body.dark-mode #conn-layer .conn-card, html.dark-mode #conn-layer .conn-card { background: #161b22; border-color: #30363d; }
+  body.dark-mode #conn-layer b, html.dark-mode #conn-layer b { color: #e6edf3; }
+  body.dark-mode #conn-layer span, html.dark-mode #conn-layer span { color: #8b949e; }
+  body.dark-mode .pill.connecting, html.dark-mode .pill.connecting { color: #58a6ff; background: rgba(56,139,253,.15); border-color: #1f6feb; }
   /* The serial or mode label and the RO marker inside a pill. */
   .pill .serial { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
                   font-size: 11px; color: #57606a; }
@@ -195,8 +216,6 @@
   .btn.primary:hover:not(:disabled) { background: #1a7f37; }
   #save-btn.btn.primary { background: #0969da; border-color: #0969da; }
   #save-btn.btn.primary:hover:not(:disabled) { background: #0860ca; }
-  #welcome-rescan-btn.btn.primary { background: #0969da; border-color: #0969da; }
-  #welcome-rescan-btn.btn.primary:hover:not(:disabled) { background: #0860ca; }
   .btn.del { color: #cf222e; }
   .btn.del:hover:not(:disabled) { background: #ffebe9; border-color: #cf222e; color: #cf222e; }
   .file.drop-target { background: #ddf4ff; outline: 2px dashed #0969da; }
@@ -221,18 +240,13 @@
   #menu button[hidden] { display: none; }
   #menu button.danger, .dropdown-menu button.danger { color: #cf222e; }
   #menu button.danger:hover, .dropdown-menu button.danger:hover { background: #ffebe9; }
-  /* A disabled item is grey whatever its own colour (red Delete all, blue Install ctrlPi API). */
-  #menu button.danger:disabled, #menu #ctrlpi-install-btn:disabled { color: #8c959f !important; }
+  /* A disabled item is grey whatever its own colour (red Delete all, blue Install ctrlPi API and ctrlPi key). */
+  #menu button.danger:disabled, #menu #ctrlpi-install-btn:disabled, #menu #key-btn:disabled { color: #8c959f !important; }
   #menu button.danger:disabled:hover { background: none; }
   #menu button.menu-toggle { display: flex; align-items: center; justify-content: space-between; }
-  #menu .menu-label-detail { font-size: 10px; color: #57606a; }
   #menu .menu-checkmark { color: #0969da; flex: 0 0 auto; transition: opacity 120ms ease; }
   #menu .menu-checkmark path { stroke-width: 1.5; }
   #menu .menu-toggle.showing .menu-checkmark { opacity: 0; }
-  #menu .menu-state-icons { position: relative; width: 14px; height: 14px; flex: 0 0 14px; }
-  #menu .menu-state-icons svg { position: absolute; inset: 0; transition: opacity 120ms ease; }
-  #menu .menu-off { color: #cf222e; }
-  #menu .menu-toggle:not(.showing) .menu-off { opacity: 0; }
   #menu hr, .dropdown-menu hr { border: 0; border-top: 1px solid #d0d7de; margin: 4px 0; }
 
   /* The shared modal dialog. */
@@ -305,12 +319,23 @@
   .welcome-content strong { color: #24292f; }
   .welcome-content .welcome-heading { color: #1f883d; }
   .welcome-content .btn { margin: 0 5px; }
-  /* ctrlPi cloud on the welcome screen: a line and a blue button with the cloud icon. */
-  #placeholder .welcome-content #welcome-cloud { margin: 28px 0 0; font-size: 14px; color: #57606a; }
-  #welcome-cloud:empty { display: none; }
-  #welcome-cloud .btn { margin: 8px 0 0; color: #0969da; border-color: rgba(9,105,218,0.4); }
-  #welcome-cloud .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
-  #welcome-cloud .btn:hover:not(:disabled) { background: #ddf4ff; border-color: #0969da; }
+  /* The welcome screen's three action cards: Rescan (blue), Read the guide (green), ctrlPi cloud (purple). */
+  .wcards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 32px 0 36px; }
+  .wcard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 180px; padding: 12px 14px;
+    border: 1px solid; border-radius: 10px; text-align: left; font: inherit; cursor: pointer; transition: background 120ms ease; }
+  .wcard[hidden] { display: none; }
+  .wcard svg { width: 20px; height: 20px; margin-bottom: 6px; flex-shrink: 0; }
+  .wcard .wt { font-size: 14px; font-weight: 600; line-height: 1.3; }
+  .wcard .ws { font-size: 12px; line-height: 1.4; }
+  .wcard.blue { background: #ddf4ff; border-color: #54aeff; color: #0550ae; }
+  .wcard.blue .ws { color: #0969da; }
+  .wcard.blue:hover { background: #b6e3ff; }
+  .wcard.green { background: #dafbe1; border-color: #4ac26b; color: #116329; }
+  .wcard.green .ws { color: #1a7f37; }
+  .wcard.green:hover { background: #aceebb; }
+  .wcard.purple { background: #fbefff; border-color: #c297ff; color: #6639ba; }
+  .wcard.purple .ws { color: #8250df; }
+  .wcard.purple:hover { background: #ecd8ff; }
 
   /* File search box. */
   #search-wrap { padding: 10px; border-bottom: 1px solid #d0d7de; display: flex; gap: 6px; }
@@ -514,8 +539,66 @@
   #dirview .dcard.files { border-top: 3px solid #0969da; }
   #dirview .dcard.size { border-top: 3px solid #1a7f37; }
   #dirview .dcard.when { border-top: 3px solid #bf8700; }
-  #dirview .dcard.types { border-top: 3px solid #8250df; }
-  #dirview .dcard.types .dvalue { font-size: 15px; }
+  #dirview .dcard.tbar { border-top: 3px solid #0d9488; }
+  #dirview .dcard.tbar .dbar { margin: 8px 0 0; }
+  /* The assistant card and storage by type (and the tips below): stacked full width, or in one row of four card widths
+     (the assistant three, storage one, as narrow as a summary card) when four fit (4 x 150 px + gaps). */
+  #dirview .drow { container-type: inline-size; }
+  #dirview .drow-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #dirview .drow-grid .dask { grid-column: 1 / -1; }
+  @container (min-width: 630px) {
+    #dirview .drow-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #dirview .drow-grid .dask:not(:only-child) { grid-column: span 3; }
+    #dirview .drow-grid .dcard.tbar .dbar { height: 9px; margin: 8px 0 7px; }
+    #dirview .drow-grid .dcard.tbar .dlegend { display: block; margin: 0; font-size: 11px; line-height: 1.55; }
+    #dirview .drow-grid .dcard.tbar .dlegend span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  #dirview .dcard.ctrlpi { border-top: 3px solid #fb8500; background: linear-gradient(180deg, rgba(251,133,0,.07), #fff 70%); }
+  /* The folder view's sections: power-up, the assistant card and storage by type, README or how-to. */
+  #dirview .dsection { border: 1px solid #d0d7de; border-radius: 10px; padding: 12px 14px; background: #fff; margin-bottom: 14px; }
+  #dirview .dhead { font-size: 11px; font-weight: 600; color: #57606a; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
+  #dirview .dbar { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: #eaeef2; gap: 2px; }
+  #dirview .dbar span { min-width: 3px; }
+  #dirview .dlegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: #57606a; }
+  #dirview .dlegend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  #dirview .dlegend b { color: #1f2328; font-weight: 600; }
+  #dirview .dlegend em { font-style: normal; color: #8c959f; }
+  #dirview .dchain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  #dirview .dlink { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  #dirview .dstep { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-radius: 8px; background: #f6f8fa; min-width: 0; }
+  #dirview .dnum { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #0969da; color: #fff; font-size: 12px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+  #dirview .darrow { color: #8c959f; font-size: 16px; }
+  #dirview .dfile { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: #0969da; background: none; border: 0; padding: 0;
+    cursor: pointer; margin-right: 10px; }
+  #dirview .dfile:hover { text-decoration: underline; }
+  #dirview .dnote { font-size: 12px; color: #57606a; margin-top: 2px; }
+  #dirview .dnote.dnone { margin-top: 0; }
+  #dirview .dmd { font-size: 14px; line-height: 1.6; }
+  #dirview .dtxt { margin: 0; white-space: pre-wrap; font-size: 13px; }
+  #dirview .dhow { margin-bottom: 14px; }
+  #dirview .dask { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer; border: 0; border-radius: 10px;
+    padding: 14px 16px; color: #fff; background: linear-gradient(120deg, #0ea5e9, #10b981 60%, #84cc16); box-shadow: 0 4px 14px rgba(16,185,129,.28);
+    grid-column: span 3;
+    font: inherit; transition: transform .12s, box-shadow .12s; }
+  #dirview .dask:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(16,185,129,.36); }
+  #dirview .dask > span:nth-child(2) { flex: 1; min-width: 0; }
+  #dirview .dask b { display: block; font-size: 15px; margin-bottom: 2px; }
+  #dirview .dask span span { font-size: 13px; opacity: .92; }
+  #dirview .dask-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; background: rgba(255,255,255,.18); display: inline-flex;
+    align-items: center; justify-content: center; }
+  #dirview .dask-go { flex: none; font-size: 20px; opacity: .85; }
+  /* The tips as a numbered list, one below the other like a README (Open, Edit, Run, Add), each number in its colour. */
+  #dirview .hsteps { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
+  #dirview .hstep { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 22px; color: #57606a; }
+  #dirview .hstep b { color: #1f2328; }
+  #dirview .hstep .hn { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; background: #ddf4ff; color: #0550ae; }
+  #dirview .hstep.edit .hn { background: #fbefff; color: #6639ba; }
+  #dirview .hstep.run .hn { background: #dafbe1; color: #116329; }
+  #dirview .hstep.add .hn { background: #fff8c5; color: #7d4e00; }
+  #dirview .hkey { display: flex; gap: 6px; align-items: center; margin: 8px 2px 0; font-size: 12px; color: #7d4e00; }
+  #dirview .hkey svg { flex: none; width: 14px; height: 14px; }
   #scroll.dropping { background: #ddf4ff; outline: 2px dashed #54aeff; outline-offset: -6px; }
 
   /* Python and JSON highlighting. */
@@ -826,9 +909,15 @@
   body.dark-mode .pill.folder.wrongkey, html.dark-mode .pill.folder.wrongkey { color: #db61a2; background: rgba(219,97,162,0.1); border-color: rgba(219,97,162,0.5); }
   body.dark-mode .pill.folder.wrongkey .pico-icon, html.dark-mode .pill.folder.wrongkey .pico-icon { color: #db61a2; }
   body.dark-mode .pill.folder.cloud .pico-icon, html.dark-mode .pill.folder.cloud .pico-icon { color: #58a6ff; }
-  body.dark-mode #welcome-cloud, html.dark-mode #welcome-cloud { color: #8b949e; }
-  body.dark-mode #welcome-cloud .btn, html.dark-mode #welcome-cloud .btn { color: #58a6ff; border-color: rgba(88,166,255,0.4); }
-  body.dark-mode #welcome-cloud .btn:hover:not(:disabled), html.dark-mode #welcome-cloud .btn:hover:not(:disabled) { background: rgba(56,139,253,0.15); border-color: #58a6ff; }
+  body.dark-mode .wcard.blue, html.dark-mode .wcard.blue { background: rgba(56,139,253,0.15); border-color: rgba(56,139,253,0.5); color: #79c0ff; }
+  body.dark-mode .wcard.blue .ws, html.dark-mode .wcard.blue .ws { color: #58a6ff; }
+  body.dark-mode .wcard.blue:hover, html.dark-mode .wcard.blue:hover { background: rgba(56,139,253,0.25); }
+  body.dark-mode .wcard.green, html.dark-mode .wcard.green { background: rgba(46,160,67,0.15); border-color: rgba(46,160,67,0.5); color: #56d364; }
+  body.dark-mode .wcard.green .ws, html.dark-mode .wcard.green .ws { color: #3fb950; }
+  body.dark-mode .wcard.green:hover, html.dark-mode .wcard.green:hover { background: rgba(46,160,67,0.25); }
+  body.dark-mode .wcard.purple, html.dark-mode .wcard.purple { background: rgba(163,113,247,0.15); border-color: rgba(163,113,247,0.5); color: #d2a8ff; }
+  body.dark-mode .wcard.purple .ws, html.dark-mode .wcard.purple .ws { color: #bc8cff; }
+  body.dark-mode .wcard.purple:hover, html.dark-mode .wcard.purple:hover { background: rgba(163,113,247,0.25); }
   body.dark-mode .pill.folder.cloud.off, html.dark-mode .pill.folder.cloud.off { color: #6e7681; background: rgba(110,118,129,0.1); border-color: #30363d; }
   body.dark-mode .pill.folder.cloud.off .pico-icon, html.dark-mode .pill.folder.cloud.off .pico-icon { color: #6e7681; }
   body.dark-mode #agent-dialog, html.dark-mode #agent-dialog { background: #161b22; color: #e6edf3; border-color: #30363d; }
@@ -964,24 +1053,20 @@
   html.dark-mode #menu button.danger:hover, html.dark-mode .dropdown-menu button.danger:hover {
     background: rgba(248,81,73,0.15);
   }
-  body.dark-mode #menu .menu-label-detail, html.dark-mode #menu .menu-label-detail {
-    color: #8b949e;
-  }
   body.dark-mode #menu .menu-checkmark, html.dark-mode #menu .menu-checkmark {
     color: #58a6ff;
-  }
-  body.dark-mode #menu .menu-off, html.dark-mode #menu .menu-off {
-    color: #f85149;
   }
   body.dark-mode #menu hr, body.dark-mode .dropdown-menu hr,
   html.dark-mode #menu hr, html.dark-mode .dropdown-menu hr {
     border-top-color: #30363d;
   }
-  body.dark-mode #ctrlpi-install-btn, html.dark-mode #ctrlpi-install-btn {
+  body.dark-mode #ctrlpi-install-btn, html.dark-mode #ctrlpi-install-btn,
+  body.dark-mode #key-btn, html.dark-mode #key-btn {
     color: #58a6ff !important;
   }
   body.dark-mode #menu button.danger:disabled, html.dark-mode #menu button.danger:disabled,
-  body.dark-mode #menu #ctrlpi-install-btn:disabled, html.dark-mode #menu #ctrlpi-install-btn:disabled {
+  body.dark-mode #menu #ctrlpi-install-btn:disabled, html.dark-mode #menu #ctrlpi-install-btn:disabled,
+  body.dark-mode #menu #key-btn:disabled, html.dark-mode #menu #key-btn:disabled {
     color: #6e7681 !important;
   }
   body.dark-mode #menu button.danger:disabled:hover, html.dark-mode #menu button.danger:disabled:hover {
@@ -1163,19 +1248,32 @@
   body.dark-mode #dirview .dname, html.dark-mode #dirview .dname { color: #c9d1d9; }
   body.dark-mode #dirview tr.dir .dname, html.dark-mode #dirview tr.dir .dname { color: #58a6ff; }
   body.dark-mode #dirview .dcard, html.dark-mode #dirview .dcard { background: #161b22; border-color: #30363d; }
+  body.dark-mode #dirview .dcard.ctrlpi, html.dark-mode #dirview .dcard.ctrlpi { background: linear-gradient(180deg, rgba(251,133,0,.12), #161b22 70%); }
+  body.dark-mode #dirview .dsection, html.dark-mode #dirview .dsection { background: #161b22; border-color: #30363d; }
+  body.dark-mode #dirview .dhead, html.dark-mode #dirview .dhead,
+  body.dark-mode #dirview .dnote, html.dark-mode #dirview .dnote,
+  body.dark-mode #dirview .dlegend, html.dark-mode #dirview .dlegend { color: #8b949e; }
+  body.dark-mode #dirview .dlegend b, html.dark-mode #dirview .dlegend b { color: #e6edf3; }
+  body.dark-mode #dirview .dbar, html.dark-mode #dirview .dbar { background: #21262d; }
+  body.dark-mode #dirview .dstep, html.dark-mode #dirview .dstep { background: #0d1117; color: #8b949e; }
+  body.dark-mode #dirview .hstep, html.dark-mode #dirview .hstep { color: #8b949e; }
+  body.dark-mode #dirview .hstep b, html.dark-mode #dirview .hstep b { color: #e6edf3; }
+  body.dark-mode #dirview .hstep .hn, html.dark-mode #dirview .hstep .hn { background: rgba(56,139,253,0.2); color: #79c0ff; }
+  body.dark-mode #dirview .hstep.edit .hn, html.dark-mode #dirview .hstep.edit .hn { background: rgba(163,113,247,0.2); color: #d2a8ff; }
+  body.dark-mode #dirview .hstep.run .hn, html.dark-mode #dirview .hstep.run .hn { background: rgba(46,160,67,0.2); color: #56d364; }
+  body.dark-mode #dirview .hstep.add .hn, html.dark-mode #dirview .hstep.add .hn { background: rgba(187,128,9,0.2); color: #e3b341; }
+  body.dark-mode #dirview .hkey, html.dark-mode #dirview .hkey { color: #e3b341; }
+  body.dark-mode #dirview .dfile, html.dark-mode #dirview .dfile { color: #58a6ff; }
   body.dark-mode #dirview .dcard .dlabel, html.dark-mode #dirview .dcard .dlabel { color: #8b949e; }
   body.dark-mode #dirview .dcard .dvalue, html.dark-mode #dirview .dcard .dvalue { color: #e6edf3; }
   body.dark-mode #dirview .dcard.files, html.dark-mode #dirview .dcard.files { border-top-color: #58a6ff; }
   body.dark-mode #dirview .dcard.size, html.dark-mode #dirview .dcard.size { border-top-color: #3fb950; }
   body.dark-mode #dirview .dcard.when, html.dark-mode #dirview .dcard.when { border-top-color: #d29922; }
-  body.dark-mode #dirview .dcard.types, html.dark-mode #dirview .dcard.types { border-top-color: #a371f7; }
   body.dark-mode #dirview .dmeta, body.dark-mode #dirview .dempty,
   html.dark-mode #dirview .dmeta, html.dark-mode #dirview .dempty { color: #8b949e; }
   body.dark-mode #scroll.dropping, html.dark-mode #scroll.dropping { background: rgba(56,139,253,0.08); }
   body.dark-mode #save-btn.btn.primary, html.dark-mode #save-btn.btn.primary { background: #1f6feb; border-color: #1f6feb; }
   body.dark-mode #save-btn.btn.primary:hover:not(:disabled), html.dark-mode #save-btn.btn.primary:hover:not(:disabled) { background: #388bfd; }
-  body.dark-mode #welcome-rescan-btn.btn.primary, html.dark-mode #welcome-rescan-btn.btn.primary { background: #1f6feb; border-color: #1f6feb; }
-  body.dark-mode #welcome-rescan-btn.btn.primary:hover:not(:disabled), html.dark-mode #welcome-rescan-btn.btn.primary:hover:not(:disabled) { background: #388bfd; }
 
   body.dark-mode .tok-kw, html.dark-mode .tok-kw   { color: #ff7b72; }
   body.dark-mode .tok-str, html.dark-mode .tok-str  { color: #a5d6ff; }
@@ -1364,38 +1462,28 @@
       <!-- A ctrlPi agent on the network (Pi, Pico W, ESP32): its scripts folder. -->
       <button id="add-agent-btn" onclick="closeMenu(); openAgentDialog()">Connect a ctrlPi agent</button>
       <button id="cloud-btn" onclick="closeMenu(); toggleCloud()">Connect ctrlPi cloud</button>
+      <!-- Install (or Reinstall) ctrlPi API: enabled on a Pico W / Pico 2 W and any ESP32 running MicroPython. -->
+      <button class="requires-write board-only" id="ctrlpi-install-btn" style="color: #0969da; display: none;" onclick="openCtrlPiDialog()">Install ctrlPi API</button>
       <!-- The signed-in user's ctrlPi key, saved as ctrlpi.key on the open board or agent. -->
-      <button id="key-btn" onclick="closeMenu(); ctrlpiKey()" disabled>Create ctrlPi key</button>
+      <button id="key-btn" style="color: #0969da;" onclick="closeMenu(); ctrlpiKey()" disabled>Create ctrlPi key</button>
       <hr id="add-agent-sep">
       <!-- New file and folder. -->
       <button class="requires-write" onclick="newFile()">New file</button>
       <button class="requires-write no-agent" onclick="newFolder()">New folder</button>
       <hr>
-      <!-- Upload, and Install ctrlPi API (enabled on a Pico W / Pico 2 W and any ESP32 running MicroPython). -->
+      <!-- Upload. -->
       <button class="requires-write" onclick="pickUpload()">Upload files</button>
       <button class="requires-write" onclick="pickUploadFolder()">Upload folder</button>
-      <button class="requires-write board-only" id="ctrlpi-install-btn" style="color: #0969da; display: none;" onclick="openCtrlPiDialog()">Install ctrlPi API</button>
       <hr>
       <!-- Backup and restore of the whole filesystem. -->
       <button class="requires-device" onclick="downloadAll()">Download ZIP</button>
       <button class="requires-write board-only agent-ok" onclick="pickRestore()">Restore from ZIP</button>
       <hr>
-      <!-- Toggles: hide dot files, and HTTP MCP on this server. -->
+      <!-- Toggle: hide dot files. -->
       <button class="menu-toggle" id="hide-system-files" onclick="toggleSystemFiles()"
         aria-pressed="true"><span>Hide system files</span><svg class="menu-checkmark" aria-hidden="true"
           width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8.5 6.5 12 13 4.5"
           stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button class="menu-toggle showing" id="mcp-toggle" onclick="toggleMcp()" aria-pressed="false">
-        <span>MCP <span class="menu-label-detail">over Streamable HTTP</span></span>
-        <span class="menu-state-icons" id="mcp-status" aria-hidden="true">
-          <svg class="menu-checkmark" width="14" height="14" viewBox="0 0 16 16" fill="none"><path
-            d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-linecap="round"
-            stroke-linejoin="round"/></svg>
-          <svg class="menu-off" width="14" height="14" viewBox="0 0 16 16" fill="none"><path
-            d="M8 1.75v5M4.3 3.7a5.25 5.25 0 1 0 7.4 0" stroke="currentColor" stroke-width="1.5"
-            stroke-linecap="round"/></svg>
-        </span>
-      </button>
       <hr>
       <!-- Board control. -->
       <button class="requires-device board-only" id="interrupt-btn" onclick="doInterrupt()">Interrupt (Ctrl-C)</button>
@@ -1511,14 +1599,16 @@
         <small id="ph-sub">Connect a Raspberry Pi Pico or ESP32 board over USB and select it above</small>
         <!-- Shown on the welcome screen only. -->
         <div class="welcome-content">
+          <div class="wcards">
+            <!-- Shown once a scan has finished (setScanning). -->
+            <button class="wcard blue" id="welcome-rescan-btn" onclick="refreshDevices()" style="display: none"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.46-3.54M13.5 2v3h-3"/></svg><span class="wt">Rescan for boards</span><span class="ws">After plugging one in</span></button>
+            <button class="wcard green" onclick="showReadme()"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h4A2 2 0 0 1 8 5.5v8a1.5 1.5 0 0 0-1.5-1.5H2zM14 3.5h-4A2 2 0 0 0 8 5.5v8A1.5 1.5 0 0 1 9.5 12H14z"/></svg><span class="wt">Read the guide</span><span class="ws">Everything Pico Bay does</span></button>
+            <!-- ctrlPi cloud: open it, connect it, or sign in to connect it (renderWelcomeCloud). -->
+            <button class="wcard purple" id="welcome-cloud" onclick="welcomeCloud()" hidden></button>
+          </div>
           <p><strong class="welcome-heading">Your next project starts here.</strong></p>
           <p>Connect a Raspberry Pi Pico or ESP32 board using a USB data cable.<br>
           It will appear in the top bar automatically.</p>
-          <!-- Shown once a scan has finished (setScanning). -->
-          <button class="btn primary" id="welcome-rescan-btn" onclick="refreshDevices()" style="display: none">Rescan</button>
-          <button class="btn primary" onclick="showReadme()">Read the guide</button>
-          <!-- ctrlPi cloud: open it, connect it, or sign in to connect it (renderWelcomeCloud). -->
-          <p id="welcome-cloud"></p>
         </div>
         <!-- Install options for BOOTSEL and ESP download-mode devices. -->
         <div id="bootsel-options"></div>
@@ -1737,7 +1827,6 @@
   var folderInput = document.getElementById('folderinput');
   var restoreInput = document.getElementById('restoreinput');
   var hideSystemFilesButton = document.getElementById('hide-system-files');
-  var mcpToggleButton = document.getElementById('mcp-toggle');
   var menuEl    = document.getElementById('menu');
   var mainScreenEl = document.getElementById('main');
   var readmeScreenEl = document.getElementById('readme-screen');
@@ -1788,7 +1877,6 @@
   var mountWarning = null;
   var mountWarningDismissed = false;
   var usbAutomountSetupAvailable = false;
-  var mcpEnabled = false;
   var dialogResolve = null;
   var dialogHasInput = false;
   var bootloaderPending = false;
@@ -1852,33 +1940,6 @@
     clearTimeout(toast._t);
     // Errors stay 5 s, other messages 2.2 s, unless a duration is given.
     toast._t = setTimeout(function () { toastEl.className = ''; }, duration || (bad ? 5000 : 2200));
-  }
-
-  // Shows the MCP toggle's state.
-  function setMcpEnabled(enabled) {
-    mcpEnabled = !!enabled;
-    mcpToggleButton.classList.toggle('showing', !mcpEnabled);
-    mcpToggleButton.setAttribute('aria-pressed', String(mcpEnabled));
-  }
-
-  // Switches HTTP MCP on or off on the server, reverting the toggle if that fails.
-  async function toggleMcp() {
-    var enabled = !mcpEnabled;
-    // Show the new state at once; revert if the server refuses.
-    setMcpEnabled(enabled);
-    toast(enabled ? 'Enabling MCP' : 'Disabling MCP', !enabled, 3000, enabled);
-    mcpToggleButton.disabled = true;
-    try {
-      var res = await serverFetch('/api/mcp?enabled=' + (enabled ? '1' : '0'), { method: 'POST' });
-      if (!res.ok) throw new Error('Server returned HTTP ' + res.status);
-      var data = await res.json();
-      setMcpEnabled(data.enabled);
-    } catch (e) {
-      setMcpEnabled(!enabled);
-      toast('Could not change MCP: ' + e.message, true);
-    } finally {
-      mcpToggleButton.disabled = false;
-    }
   }
 
   // The shared modal dialog: title, message (text or HTML), optional input, and
@@ -2101,9 +2162,19 @@
   // A ctrlPi agent on the network, kept by the server (its key never comes to the page): a
   // folder-like device with Run and no console input.
   var serverAgents = [];
+  // An agent's platform, short: an ESP32 by its chip ("Generic ESP32 module with ESP32" is
+  // ESP32, "ESP32C3 module with ESP32-C3" is ESP32-C3), a Pico by its model ("Pico W"), a Pi as
+  // "Pi 5 Model B".
+  function shortPlatform(platform) {
+    var p = String(platform || '').trim();
+    var chip = /\swith\s+(ESP32[\w-]*)/i.exec(p);
+    if (chip) return chip[1].toUpperCase();
+    p = p.split(/\s+with\s+/i)[0].replace(/\s+Rev\s+[\d.]+$/i, '');
+    return /^Raspberry Pi Pico/i.test(p) ? p.replace(/^Raspberry Pi\s+/i, '') : p.replace(/^Raspberry Pi\b/i, 'Pi');
+  }
   function agentDevice(a) {
     return { dev: a.dev, label: a.label, folder: 'agent', path: '', ok: true, readOnly: !!a.readOnly, write: a.write || '',
-             capabilities: { console: false, run: true }, serial: '', firmwareLabel: 'ctrlPi agent' + (a.platform ? ' on ' + a.platform : ''), agent: a };
+             capabilities: { console: false, run: true }, serial: '', firmwareLabel: 'ctrlPi agent' + (a.platform ? ' on ' + shortPlatform(a.platform) : ''), agent: a };
   }
   function isAgentDevice(d) { return !!d && d.folder === 'agent'; }
 
@@ -2139,17 +2210,16 @@
     if (cloudOn) renderPills();
     renderWelcomeCloud();
   }
-  // The welcome screen's ctrlPi cloud line: Open (connected and signed in), Connect (signed in), or
-  // Sign in to connect. Nothing for a blocked account.
+  // The welcome screen's ctrlPi cloud card: Open (connected and signed in), Connect (signed in), or
+  // Sign in to connect. Hidden for a blocked account.
   function renderWelcomeCloud() {
     var el = document.getElementById('welcome-cloud');
     if (!el) return;
-    if (askAuth && cloudProblem === 'blocked') { el.innerHTML = ''; return; }
+    el.hidden = !!askAuth && cloudProblem === 'blocked';
     var open = cloudOn && !cloudGrey();
-    var label = open ? 'Open ctrlPi cloud' : askAuth ? 'Connect ctrlPi cloud' : 'Sign in to connect ctrlPi cloud';
-    el.innerHTML = (open ? 'or manage your files in ctrlPi cloud.' :
-      'Keep your files in ctrlPi cloud, with your Google account.') +
-      '<br><button class="btn" id="welcome-cloud-btn" onclick="welcomeCloud()">' + cloudIcon + ' ' + label + '</button>';
+    var label = open ? 'Open ctrlPi cloud' : askAuth ? 'Connect ctrlPi cloud' : 'Sign in to ctrlPi cloud';
+    el.innerHTML = cloudIcon + '<span class="wt">' + label + '</span><span class="ws">' +
+      (open ? 'Manage your files there' : 'Your files, with Google') + '</span>';
   }
   async function welcomeCloud() {
     if (cloudOn && !cloudGrey()) { await selectDev('cloud'); return; }
@@ -2197,12 +2267,13 @@
   }
   // ── ctrlPi key ──
   // One per signed-in user, made by api.ctrlpi.com: Pico Bay saves it as ctrlpi.key on the open
-  // board (or in an agent's scripts folder), where a program sends it to the key's services.
+  // board (in scripts/ when the ctrlPi API is installed there, as in an agent's scripts folder),
+  // where a program sends it to the key's services.
   var keyPrefix = null;
   var keyToken = null;
   function setKeyPrefix(prefix) {
     keyPrefix = prefix || null;
-    document.getElementById('key-btn').textContent = keyPrefix ? 'ctrlPi key…' : 'Create ctrlPi key';
+    document.getElementById('key-btn').textContent = keyPrefix ? 'Add ctrlPi service key' : 'Create ctrlPi key';
   }
   async function keyCall(op) {
     var res = await serverFetch('/api/ask/key?op=' + op, { method: 'POST', headers: askHeaders(), body: '{}' });
@@ -2235,6 +2306,11 @@
       return;
     }
     var where = isAgentDevice(device) ? 'agent' : 'board';
+    // A board with the ctrlPi API installed (app.mpy and config.json at the top) runs its scripts
+    // from scripts/, so the key goes there, beside them.
+    var top = function (name, dir) { return allFiles.some(function (f) { return !!f.isDir === !!dir && f.path.replace(/^\//, '') === name; }); };
+    var agentOnBoard = !isFolderDevice(device) && top('app.mpy') && top('config.json');
+    var keyPath = agentOnBoard ? 'scripts/ctrlpi.key' : 'ctrlpi.key';
     try {
       var state = await keyCall('status');
       var regen = false;
@@ -2253,11 +2329,12 @@
         data = await keyCall(regen ? 'new' : 'read');
       }
       setKeyPrefix(data.prefix);
-      await api('/api/file?path=ctrlpi.key', {
+      if (agentOnBoard && !top('scripts', true)) await api('/api/mkdir?path=scripts', { method: 'POST' }, requestDev);
+      await api('/api/file?path=' + encodeURIComponent(keyPath), {
         method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: new Blob([data.key]),
       }, requestDev);
       if (curDev === requestDev) await loadFiles();
-      toast(regen ? 'New key saved as ctrlpi.key. Other boards and agents need it again.' : 'Key saved as ctrlpi.key on this ' + where + '.');
+      toast(regen ? 'New key saved as ' + keyPath + '. Other boards and agents need it again.' : 'Key saved as ' + keyPath + ' on this ' + where + '.');
     } catch (e) { toast(e.message, true); }
   }
 
@@ -2480,12 +2557,13 @@
           esc(tip) + '">' + cloudIcon + 'ctrlPi</button>';
       }
       var title = 'ctrlPi agent ' + d.label + ' at ' + d.agent.ip + ':' + d.agent.port +
-        (d.agent.platform ? ', ' + d.agent.platform : '') + ': its scripts folder' +
+        (d.agent.platform ? ', ' + shortPlatform(d.agent.platform) : '') + ': scripts folder' +
         (agentOffline[d.dev] ? (agentOffline[d.dev].code === 'agent_ambiguous'
           ? '. ' + agentOffline[d.dev].error.replace(/^[^(]*\(|\)$/g, '') : '. Not answering: click to try again') : '') +
         (agentWrongKey[d.dev] ? '. Wrong API key: click to enter the new one' : '');
       return '<button class="pill folder' + (d.folder === 'agent' ? ' agent' : '') + (d.dev === curDev ? ' active' : '') +
-        (agentOffline[d.dev] ? ' bad' : '') + (agentWrongKey[d.dev] ? ' wrongkey' : '') + '" data-dev="' + esc(d.dev) + '" title="' +
+        (agentOffline[d.dev] ? ' bad' : '') + (agentWrongKey[d.dev] ? ' wrongkey' : '') + (d.dev === connectingDev ? ' connecting' : '') +
+        '" data-dev="' + esc(d.dev) + '" title="' +
         esc(title) + '">' + agentIcon + esc(d.label) +
         '<span class="pill-remove" data-remove-folder="' + esc(d.dev) + '" title="Remove from Pico Bay" role="button" aria-label="Remove ' + esc(d.label) + '">×</span></button>';
     }).join('');
@@ -2509,6 +2587,7 @@
       var firmwareClass = d.bootMode ? ' bootsel' : d.firmware === 'circuitpython' ? ' circuitpython' :
         d.firmware === 'micropython' ? ' micropython' : '';
       return '<button class="pill' + firmwareClass + (d.dev === curDev ? ' active' : '') + (d.ok ? '' : ' bad') + (d.busy ? ' busy' : '') +
+        (d.dev === connectingDev ? ' connecting' : '') +
         '" data-dev="' + esc(d.dev) + '" title="' + esc(details) + '">' +
         picoIcon + esc(d.label) +
         (d.bootMode ? '<span class="serial">' + (d.bootloader === 'esp-rom' ? 'DOWNLOAD' : 'BOOTSEL') + '</span>' : '<span class="serial">' + (d.probing ? 'Scanning…' : d.busy ? 'BUSY' : esc(d.serial)) + '</span>') +
@@ -2543,7 +2622,6 @@
       serverInstance = data.serverInstance;
       usbAutomountSetupAvailable = !!data.usbAutomountSetupAvailable;
       document.getElementById('reset-pi-usb-btn').hidden = !data.raspberryPiHost;
-      setMcpEnabled(data.mcpEnabled);
       setHostWarning(data.hostWarning || null);
       // Re-render the pills only when the set of devices changed.
       var before = devices.map(function (d) { return d.dev; }).join(',');
@@ -2691,7 +2769,7 @@
     var softBtn = document.getElementById('reset-soft-btn');
     var hardBtn = document.getElementById('reset-hard-btn');
     softBtn.textContent = agentSelected ? 'Restart agent' : 'Soft reset (restart)';
-    hardBtn.textContent = agentSelected ? 'Reboot ' + (device.agent.platform || 'device') : 'Hard reset (reconnect)';
+    hardBtn.textContent = agentSelected ? 'Reboot ' + (device.label || 'device') : 'Hard reset (reconnect)';
     softBtn.disabled = !on || isCloudDevice(device);
     hardBtn.disabled = !on || isCloudDevice(device) ||
       (!agentSelected && !!device && device.firmware !== 'micropython' && device.firmware !== 'circuitpython');
@@ -2713,6 +2791,7 @@
         : device && device.firmware === 'micropython' && /esp32/.test(machine) ? 'esp32' : '';
       var ctrlPiUnofficial = ctrlPiKind === 'esp32' && /esp32-?[a-z]\d/.test(machine) && !/esp32-?(?:s3|c3|c6)/.test(machine);
       ctrlPiBtn.dataset.kind = ctrlPiKind;
+      ctrlPiLabel();
       ctrlPiBtn.dataset.unofficial = ctrlPiUnofficial ? '1' : '';
       ctrlPiBtn.style.display = on && !folderSelected ? 'block' : 'none';
       if (!ctrlPiKind) ctrlPiBtn.disabled = true;
@@ -2721,7 +2800,7 @@
         : 'The ctrlPi API needs a board with WiFi';
     }
 
-    // "Create ctrlPi key" / "ctrlPi key...": a writable MicroPython board with WiFi, or a writable agent.
+    // "Create ctrlPi key" / "Add ctrlPi service key": a writable MicroPython board with WiFi, or a writable agent.
     var keyBtn = document.getElementById('key-btn');
     var keyWhy = !on || !device ? 'Open a board or a ctrlPi agent first'
       : isCloudDevice(device) ? 'Open a board or a ctrlPi agent'
@@ -2908,12 +2987,43 @@
     if (curDev === dev) await selectStartEntry();
   }
 
+  // A clicked pill's device while it connects (an agent's check over the network, then the files):
+  // a spinner on its pill and "Connecting to ..." over the main panel, shown after 250 ms (a quick
+  // switch shows nothing) until it opens or fails. A click on another pill takes over.
+  var connectingDev = null;
+  async function connectTo(dev) {
+    var device = devices.find(function (d) { return d.dev === dev; });
+    connectingDev = dev;
+    var timer = setTimeout(function () { if (connectingDev === dev) { renderPills(); showConnecting(device); } }, 250);
+    try { await selectDev(dev); } finally {
+      clearTimeout(timer);
+      if (connectingDev === dev) { connectingDev = null; renderPills(); showConnecting(null); }
+    }
+  }
+  function showConnecting(device) {
+    var layer = document.getElementById('conn-layer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'conn-layer';
+      layer.innerHTML = '<div class="conn-card"><i class="conn-spin" aria-hidden="true"></i><div><b></b><span></span></div></div>';
+      document.body.appendChild(layer);
+    }
+    if (!device) { layer.classList.remove('on'); return; }
+    var r = mainEl.getBoundingClientRect();
+    layer.style.left = r.left + 'px'; layer.style.top = r.top + 'px';
+    layer.style.width = r.width + 'px'; layer.style.height = r.height + 'px';
+    layer.querySelector('b').textContent = 'Connecting to ' + (isCloudDevice(device) ? 'ctrlPi cloud' : device.label) + '…';
+    layer.querySelector('span').textContent = isAgentDevice(device) ? 'Reaching the agent at ' + device.agent.ip + ' on the network'
+      : isCloudDevice(device) ? 'Reading your files on api.ctrlpi.com' : 'Reading the board\'s files over USB';
+    layer.classList.add('on');
+  }
+
   // Clicking a pill selects that device.
   pillsEl.addEventListener('click', function (e) {
     var remove = e.target.closest('[data-remove-folder]');
     if (remove) { e.stopPropagation(); removeFolderDevice(remove.dataset.removeFolder); return; }
     var b = e.target.closest('.pill');
-    if (b) selectDev(b.dataset.dev);
+    if (b) connectTo(b.dataset.dev);
   });
 
   // A definition list of the non-empty [label, value] rows.
@@ -3230,8 +3340,14 @@
       var data = await api('/api/files' + (includeSystemFiles ? '?system=1' : ''), {}, requestedDev);
       if (requestedDev !== curDev) return;
       allFiles = data.files;
+      ctrlPiLabel();
       var listed = currentDevice();
       if (isAgentDevice(listed) && typeof data.write === 'string') { listed.readOnly = !!data.write && data.write !== 'enabled'; listed.write = data.write; }
+      if (isAgentDevice(listed) && typeof data.ram === 'string') { listed.agent.ram = data.ram; listed.agent.flash = data.flash || ''; }
+      if (isAgentDevice(listed) && data.version) {
+        listed.agent.version = data.version; listed.agent.platform = data.platform || ''; listed.agent.os = data.os || '';
+        listed.firmwareLabel = agentDevice(listed.agent).firmwareLabel;
+      }
       loadedSystemFiles = loadedSystemFiles || includeSystemFiles;
       renderStorage(data.stats);
       renderList();
@@ -3249,6 +3365,11 @@
       ? (device.firmwareLabel || '') + (device.release ? ' ' + device.release : '')
       : '';
     if (!s) {
+      // An agent sends its chip's RAM and Flash sizes (0.9.70+), with no usage.
+      var a = isAgentDevice(device) ? device.agent : null;
+      if (a && a.ram) firmware += ' · RAM ' + a.ram;
+      if (a && a.flash) firmware += ' · Flash ' + a.flash;
+      if (a && a.version) firmware += ' · ctrlPi ' + a.version;
       storageEl.textContent = firmware;
       storageEl.classList.toggle('visible', !!firmware);
       return;
@@ -3331,59 +3452,212 @@
     scrollEl.scrollTop = 0;
   }
 
-  // The selected folder's files, folders first.
+  // The selected folder: its summary cards, what runs at power-up (a board's root), the assistant
+  // card and storage by type, then its README, or a short how-to when it has none. The files are in the tree.
   function renderFolderView() {
     filenameEl.innerHTML = curDir
       ? (curDir.indexOf('/') !== -1 ? esc(curDir.slice(0, curDir.lastIndexOf('/') + 1)) : '') + '<b>' + esc(curDir.split('/').pop()) + '/</b>'
       : '<b>/</b>';
-    var rows = shownFiles().filter(function (f) { return parentDir(f.path) === curDir; })
-      .sort(function (a, b) { return Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name); });
-    dirviewEl.innerHTML = folderSummary() + (rows.length
-      ? '<table><thead><tr><th>Name</th><th>Size</th><th>Modified</th></tr></thead><tbody>' +
-        rows.map(function (f) {
-          return '<tr class="' + (f.isDir ? 'dir' : '') + '" data-path="' + esc(f.path) + '" data-dir="' + (f.isDir ? '1' : '') + '">' +
-            '<td class="dname">' + esc(f.name) + (f.isDir ? '/' : '') + '</td>' +
-            '<td class="dmeta">' + (f.isDir ? '' : humanSize(f.size)) + '</td>' +
-            '<td class="dmeta">' + (f.isDir ? '' : esc(whenText(f.mtime))) + '</td></tr>';
-        }).join('') + '</tbody></table>'
-      : '<div class="dempty">This folder is empty</div>');
+    var empty = !shownFiles().some(function (f) { return parentDir(f.path) === curDir; });
+    var readme = folderReadme();
+    dirviewEl.innerHTML = folderSummary() + powerUpChain() +
+      (empty ? '<div class="dempty">This folder is empty</div>' : '') + askPanel() + (readme ? readmePanel(readme) : howToPanel());
+  }
+
+  // Board files read for the folder view (README, main.py, the head of app.mpy), kept per board,
+  // path and size; the view is drawn again when one arrives.
+  var viewReads = {};
+  function viewRead(key, load) {
+    var dev = curDev;
+    if (viewReads[dev + '|' + key] === undefined) {
+      viewReads[dev + '|' + key] = null;
+      load().then(function (v) { viewReads[dev + '|' + key] = v; }, function () { viewReads[dev + '|' + key] = false; })
+        .then(function () { if (dev === curDev && curDir !== null && !curFile) renderFolderView(); });
+    }
+    return viewReads[dev + '|' + key];
+  }
+  function viewText(f) {
+    return viewRead(f.path + '|' + f.size + '|' + f.mtime, function () {
+      return api('/api/file?path=' + encodeURIComponent(f.path)).then(function (d) { return d.binary ? false : d.text; });
+    });
+  }
+  function topFile(name) { return shownFiles().find(function (f) { return !f.isDir && f.path === name; }); }
+
+  // The ctrlPi API on this board or agent: { version } ('' until read), or null.
+  function ctrlpiOnBoard() {
+    var d = currentDevice();
+    if (isAgentDevice(d)) return { version: (d.agent && d.agent.version) || '', where: 'network agent' };
+    if (!d || isFolderDevice(d)) return null;
+    var app = topFile('app.mpy');
+    if (!app || !topFile('config.json')) return null;
+    var v = viewRead('ctrlpi-version|' + app.size, function () {
+      return api('/api/ctrlpi/version').then(function (r) { return r.version || ''; });
+    });
+    return { version: v || '', where: 'agent on this board' };
   }
 
   // Cards for everything inside the selected folder (all levels): files and folders,
-  // total size and the largest file, the last change, and the most common file types.
+  // total size and the largest file, the last change, and the ctrlPi API.
   function folderSummary() {
     var prefix = curDir ? curDir + '/' : '';
     var inside = shownFiles().filter(function (f) { return f.path.indexOf(prefix) === 0 && f.path !== curDir; });
     var files = inside.filter(function (f) { return !f.isDir; });
     if (!files.length) return '';
     var folders = inside.length - files.length;
-    var total = 0, largest = files[0], newest = null, types = {};
+    var total = 0, largest = files[0], newest = null;
     files.forEach(function (f) {
       total += f.size || 0;
       if ((f.size || 0) > (largest.size || 0)) largest = f;
       if (whenText(f.mtime) !== '-' && (!newest || f.mtime > newest.mtime)) newest = f;
-      var ext = (/\.([^./]+)$/.exec(f.name) || [])[1];
-      ext = ext ? '.' + ext.toLowerCase() : 'no extension';
-      types[ext] = (types[ext] || 0) + 1;
     });
-    var top = Object.keys(types).sort(function (a, b) { return types[b] - types[a] || a.localeCompare(b); });
     function card(kind, label, value, sub, title) {
       return '<div class="dcard ' + kind + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="dlabel">' + label +
         '</div><div class="dvalue">' + esc(value) + '</div><div class="dsub">' + esc(sub) + '</div></div>';
     }
+    var ctrlpi = curDir === '' ? ctrlpiOnBoard() : null;
     return '<div class="dcards">' +
       card('files', 'Files', String(files.length), folders ? folders + (folders === 1 ? ' folder' : ' folders') : 'no folders') +
       card('size', 'Total size', humanSize(total), 'largest ' + largest.name + ' (' + humanSize(largest.size || 0) + ')', largest.path) +
       card('when', 'Last changed', newest ? whenText(newest.mtime) : '-', newest ? newest.name : 'no dates on this board', newest ? newest.path : '') +
-      card('types', 'Types', top.slice(0, 3).map(function (t) { return t + ' ' + types[t]; }).join(' · '),
-        top.length > 3 ? '+' + (top.length - 3) + ' more' : top.length === 1 ? '1 type' : top.length + ' types',
-        top.map(function (t) { return t + ' ' + types[t]; }).join(', ')) +
+      (ctrlpi ? card('ctrlpi', 'ctrlPi API', ctrlpi.version || 'Installed', ctrlpi.where) : '') +
       '</div>';
   }
 
-  // A row in the folder listing opens that file or selects that folder.
+  // Storage by type, a card under the assistant card: one bar of the folder's bytes (all levels) by
+  // file type, the five largest types and the rest as Other, and the three largest in its legend.
+  var TYPE_COLORS = ['#0969da', '#1a7f37', '#bf8700', '#8250df', '#e85aad', '#8c959f'];
+  function folderTypeCard() {
+    var prefix = curDir ? curDir + '/' : '';
+    var bytes = {}, total = 0;
+    shownFiles().forEach(function (f) {
+      if (f.isDir || f.path.indexOf(prefix) !== 0 || !f.size) return;
+      var ext = (/\.([^./]+)$/.exec(f.name) || [])[1];
+      ext = ext ? '.' + ext.toLowerCase() : 'no extension';
+      bytes[ext] = (bytes[ext] || 0) + f.size;
+      total += f.size;
+    });
+    if (!total) return '';
+    var types = Object.keys(bytes).sort(function (a, b) { return bytes[b] - bytes[a] || a.localeCompare(b); });
+    var parts = types.slice(0, 5).map(function (t) { return { name: t, size: bytes[t] }; });
+    var rest = types.slice(5).reduce(function (n, t) { return n + bytes[t]; }, 0);
+    if (rest) parts.push({ name: 'other', size: rest });
+    var pct = function (n) { return Math.round(n * 1000 / total) / 10; };
+    return '<div class="dcard tbar"><div class="dlabel">Storage by type</div><div class="dbar">' +
+      parts.map(function (p, i) {
+        return '<span style="flex:' + p.size + ' 1 0;background:' + TYPE_COLORS[p.name === 'other' ? 5 : i] + '" title="' +
+          esc(p.name + ': ' + humanSize(p.size) + ' (' + pct(p.size) + '%)') + '"></span>';
+      }).join('') + '</div><div class="dlegend">' +
+      parts.slice(0, 3).map(function (p, i) {
+        return '<span><i style="background:' + TYPE_COLORS[p.name === 'other' ? 5 : i] + '"></i><b>' + esc(p.name) + '</b> ' +
+          humanSize(p.size) + ' <em>' + pct(p.size) + '%</em></span>';
+      }).join('') + '</div></div>';
+  }
+
+  // What runs at power-up, at a board's root: boot.py, then main.py (code.py first on
+  // CircuitPython), then the board's own modules that file imports. Files open on a click.
+  function powerUpChain() {
+    var d = currentDevice();
+    if (curDir !== '' || !d || isFolderDevice(d)) return '';
+    var circuit = d.firmware === 'circuitpython';
+    var boot = topFile('boot.py');
+    var main = null;
+    (circuit ? ['code.txt', 'code.py', 'main.txt', 'main.py'] : ['main.py']).some(function (n) { return (main = topFile(n)); });
+    var steps = [];
+    if (boot) steps.push({ path: boot.path, note: 'Runs first: sets up the board' });
+    if (main) steps.push({ path: main.path, note: 'Runs next: the program' });
+    var mods = [];
+    if (main && /\.py$/.test(main.path)) {
+      var text = viewText(main);
+      if (typeof text === 'string') {
+        var seen = {};
+        text.split('\n').forEach(function (line) {
+          var m = /^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.,\s]+?))\s*(?:#.*)?$/.exec(line);
+          if (!m) return;
+          (m[1] ? [m[1]] : m[2].split(',')).forEach(function (name) {
+            name = name.trim().split(/\s+as\s+|\./)[0];
+            if (!name || seen[name]) return;
+            seen[name] = true;
+            var hit = [name + '.py', name + '.mpy', 'lib/' + name + '.py', 'lib/' + name + '.mpy', name + '/__init__.py', 'lib/' + name + '/__init__.py']
+              .map(topFile).filter(Boolean)[0];
+            if (hit) mods.push(hit.path);
+          });
+        });
+      }
+    }
+    if (mods.length) steps.push({ paths: mods, note: 'Imported by ' + main.path });
+    var sched = topFile('scripts/schedule.txt');
+    if (sched && topFile('app.mpy')) steps.push({ path: sched.path, note: 'Jobs the ctrlPi agent runs on a timer' });
+    var body = steps.length
+      ? '<div class="dchain">' + steps.map(function (st, i) {
+          var files = (st.paths || [st.path]).map(function (p) {
+            return '<button type="button" class="dfile" data-path="' + esc(p) + '">' + esc(p) + '</button>';
+          }).join('');
+          // The arrow goes with its step, so a wrapped chain starts its new line with it.
+          return '<div class="dlink">' + (i ? '<span class="darrow" aria-hidden="true">&rarr;</span>' : '') +
+            '<div class="dstep"><span class="dnum">' + (i + 1) + '</span><div>' + files + '<div class="dnote">' + esc(st.note) + '</div></div></div></div>';
+        }).join('') + '</div>'
+      : '<div class="dnote dnone">Nothing runs at power-up: this board has no ' + (circuit ? 'code.py' : 'main.py') +
+        '. Save a program as ' + (circuit ? 'code.py' : 'main.py') + ' to run it when the board starts.</div>';
+    return '<div class="dsection"><div class="dhead">What runs at power-up</div>' + body + '</div>';
+  }
+
+  // The folder's README (README.md, readme.txt, ...), or null.
+  function folderReadme() {
+    var prefix = curDir ? curDir + '/' : '';
+    return shownFiles().find(function (f) {
+      return !f.isDir && f.path === prefix + f.name && /^readme(\.(md|markdown|txt))?$/i.test(f.name);
+    }) || null;
+  }
+  function readmePanel(f) {
+    var text = viewText(f);
+    var body = typeof text === 'string'
+      ? (/\.(md|markdown)$/i.test(f.name) ? '<div class="dmd">' + renderMarkdown(text) + '</div>' : '<pre class="dtxt">' + esc(text) + '</pre>')
+      : '<div class="dnote">' + (text === false ? 'Could not read ' + esc(f.name) : 'Reading ' + esc(f.name) + '…') + '</div>';
+    return '<div class="dsection dreadme"><div class="dhead"><button type="button" class="dfile" data-path="' + esc(f.path) + '">' +
+      esc(f.name) + '</button></div>' + body + '</div>';
+  }
+
+  // A folder with no README: the tips as a numbered list (Open, Edit, Run, Add), and on
+  // a ctrlPi agent a note that its scripts can be changed only with its own API key.
+  function howToPanel() {
+    var d = currentDevice();
+    var write = canWrite();
+    var agent = isAgentDevice(d);
+    var tips = [
+      ['open', 'Open a file', 'Select it in the list on the left to see its code.'],
+      write ? ['edit', 'Edit', 'Click the code (or press Edit), change it, then press Save.'] : null,
+      d && !isCloudDevice(d) ? ['run', 'Run', 'Press Run to start the open file on the ' + (agent ? 'agent' : 'board') + '; its output shows in the console.'] : null,
+      write ? ['add', 'Add files', 'Drop files on the list to upload them, or use New file in the menu.'] : null,
+    ].filter(Boolean);
+    var key = agent ? '<div class="hkey"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.6 8.4 13.5 2.5M11.5 4.5l2 2"/></svg>' +
+      'To edit over the API, the agent needs its own API key: the default your-secret-key allows read-only.</div>' : '';
+    return '<div class="dhow"><div class="hsteps">' +
+      tips.map(function (t, i) {
+        return '<div class="hstep ' + t[0] + '"><span class="hn">' + (i + 1) + '</span><span><b>' + t[1] + ':</b> ' + t[2] + '</span></div>';
+      }).join('') + '</div>' + key + '</div>';
+  }
+
+  // The assistant card, then storage by type: shown with a README too (only the tips give way to it).
+  function askPanel() {
+    var types = folderTypeCard();
+    return '<div class="dhow drow"><div class="drow-grid">' +
+      '<button type="button" class="dask" id="dir-ask"><span class="dask-icon" aria-hidden="true">' +
+      '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5l1.6 3.4 3.4 1.6-3.4 1.6L8 11.5 6.4 8.1 3 6.5l3.4-1.6z"/><path d="M12.5 11l.7 1.5 1.5.7-1.5.7-.7 1.6-.7-1.6-1.5-.7 1.5-.7z"/></svg></span>' +
+      '<span><b>Build with ctrlPi assistant</b><span>Describe what you want in the box at the bottom, like "blink the LED every second". ' +
+      'It writes the code, saves it and can run and test it for you.</span></span><span class="dask-go" aria-hidden="true">&darr;</span></button>' +
+      types + '</div></div>';
+  }
+
+  // A file in the folder view opens that file; the assistant card focuses the question box.
   dirviewEl.addEventListener('click', function (e) {
-    var row = e.target.closest('tr[data-path]');
+    if (e.target.closest('#dir-ask')) {
+      var input = document.getElementById('ask-input');
+      if (input && input.offsetParent) input.focus();
+      else document.getElementById('ask').scrollIntoView({ behavior: 'smooth', block: 'end' });
+      return;
+    }
+    var row = e.target.closest('[data-path]');
     if (!row) return;
     if (row.dataset.dir === '1') {
       // Unfold it in the tree, with its parents, so the selection is visible.
@@ -3587,6 +3861,7 @@
       return;
     }
     codeEl.style.display = 'grid';
+    codeEl.style.cursor = writable ? 'text' : '';
     renderCode(f.text, f.path);
     scrollEl.scrollTop = 0;
   }
@@ -4323,8 +4598,11 @@
     updateDirtyState();
     toast('Replaced with ' + file.name + ', save to keep it');
   }
-  // Double-clicking an open text file starts editing it.
-  viewer.addEventListener('dblclick', function () {
+  // A click in an open file's code starts editing it (a Markdown preview stays a preview); a click
+  // that ends a text selection does not, so code can still be copied.
+  codeEl.addEventListener('click', function () {
+    var sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed) return;
     if (curFile && !curFile.binary && !editing && canWrite()) startEdit();
   });
 
@@ -4348,7 +4626,7 @@
   // at a new address or turn its pill red.
   async function agentReset(device, hard) {
     var dev = device.dev;
-    var what = hard ? (device.agent.platform || 'device') : 'agent';
+    var what = hard ? (shortPlatform(device.agent.platform) || 'device') : 'agent';
     if (!await confirmDialog(hard
       ? 'Reboots the whole ' + what + ': its scripts and webhooks stop until it is back.'
       : device.label + ' restarts: its webhooks and watched pins pause for a few seconds.', {
@@ -4502,11 +4780,18 @@
     } catch (e) { toast(e.message, true); }
   }
 
-  // A Pico or ESP32 agent runs a script inside itself with no time limit: warned once per session.
+  // A Pico or ESP32 agent runs a script inside itself: from 0.9.70 past settings.script_timeout it
+  // resets the board, before that with no time limit. Warned once per session; a Pi is not.
   var agentRunWarned = false;
   async function agentRunOk(device) {
-    if (agentRunWarned || /^Pi\b/.test(device.agent.platform || '')) return true;
-    if (!await confirmDialog('On ' + (device.agent.platform || 'this agent') + ' a script runs inside the agent with no time limit: one that never returns blocks the agent until it is reset.', {
+    var a = device.agent;
+    if (agentRunWarned || /^Pi\b/.test(shortPlatform(a.platform))) return true;
+    var v = /^(\d+)\.(\d+)\.(\d+)/.exec(a.version || '');
+    var limited = v && (+v[1] * 1e6 + +v[2] * 1e3 + +v[3]) >= 9070;
+    var where = 'On ' + (shortPlatform(a.platform) || 'this agent') + ' a script runs inside the agent';
+    if (!await confirmDialog(limited
+      ? where + ' for up to its time limit (script_timeout, 20 s by default): past it the board resets, and that script\'s boot runs are skipped for the rest of the day.'
+      : where + ' with no time limit: one that never returns blocks the agent until it is reset. Agents from 0.9.70 stop it after their time limit.', {
       title: 'Run on the agent?', confirmLabel: 'Run'
     })) return false;
     agentRunWarned = true;
@@ -5068,6 +5353,8 @@
     e.preventDefault();
     var question = askInput.value.trim();
     if (!question || askInput.disabled || askAbort) return;
+    // A plain run request ("run it", "run main.py") runs here, as Run does: no question is sent.
+    if (await askRunLocally(question)) return;
     // Out of free questions: the sign-in card instead of a question the server would refuse.
     if (askQuota && !askQuota.signed_in && askQuota.remaining <= 0) { renderAskAccess(); return; }
     var needSignin = false;
@@ -5136,7 +5423,7 @@
         // A run left going keeps the board busy: nothing more is asked of it, the panel is free again.
         if (typeof data.loop !== 'string' || abort.signal.aborted || askLeftRunning) break;
         steps.push({ answer: item.a, results: results });
-        body = Object.assign({}, body, { loop: data.loop, steps: steps });
+        body = Object.assign({}, body, { loop: data.loop, steps: steps, file: askStepFile(body.file, item) });
         item = { q: question, auto: askSentBack(results), a: null };
         list.push(item);
         askStatus.textContent = 'Asking…';
@@ -5167,6 +5454,54 @@
       }
     }
   });
+  // A question that only asks to run the open file or a named one: "run", "run it", "run this
+  // (file)", "run main.py", "execute scripts/x.py", "start main" (optional please, can you, again).
+  // The file runs as Run runs it (its arguments, its prompts) and the panel notes it, with no
+  // tokens spent. Anything else, or a file that is not on the board, goes to the assistant.
+  var ASK_RUN_RE = /^(?:please\s+|can you\s+|could you\s+|now\s+)?(?:run|execute|start)(?:\s+(it|this|that|the file|this file|the code|this code|the script|this script|[\w./-]+))?(?:\s+again)?(?:\s+please)?\s*[.!?]*$/i;
+  function askRunTarget(question) {
+    var m = ASK_RUN_RE.exec(question);
+    if (!m) return null;
+    var word = (m[1] || '').toLowerCase();
+    if (!word || /^(it|this|that|the file|this file|the code|this code|the script|this script)$/.test(word)) {
+      return curFile && !curFile.binary ? curFile.path : null;
+    }
+    var name = m[1].replace(/^\.?\//, '');
+    var files = allFiles.filter(function (f) { return !f.isDir; });
+    var hit = function (test) { var all = files.filter(test); return all.length === 1 ? all[0].path : null; };
+    var bare = function (f) { return f.path.replace(/^\//, ''); };
+    var base = function (f) { return f.path.split('/').pop(); };
+    return hit(function (f) { return bare(f) === name; }) ||
+      hit(function (f) { return base(f) === name; }) ||
+      hit(function (f) { return base(f).replace(/\.[^.]+$/, '') === name; });
+  }
+  async function askRunLocally(question) {
+    if (!canRunFiles()) return false;
+    var target = askRunTarget(question);
+    if (!target) return false;
+    if (!curFile || curFile.path !== target) {
+      await openFile(target);
+      // Not opened (unsaved edits kept, or a read error): the question stays in the input.
+      if (!curFile || curFile.path !== target) return true;
+    }
+    askInput.value = ''; askFit(); renderAskSend();
+    askState.items.push({ q: question, a: 'Ran **' + target + '** here: no question was sent.', meta: 'Pico Bay · 0 tokens' });
+    if (askState.height < window.innerHeight / 2) setAskHeight(window.innerHeight / 2);
+    renderAsk();
+    saveAsk();
+    await runFile();
+    return true;
+  }
+  // The question's file for its next step: the same file as asked about, as it is now (the
+  // editor's text, or what this step saved to it), so a fix loop never sees the old version.
+  function askStepFile(file, item) {
+    if (!file) return file;
+    var open = askFile();
+    if (open && open.name === file.name) return open;
+    var bare = function (p) { return String(p || '').replace(/^\/+/, ''); };
+    var wrote = (item.files || []).filter(function (f) { return f.status === 'saved' && bare(f.path) === bare(file.name); }).pop();
+    return wrote ? { name: file.name, content: wrote.content } : file;
+  }
   // The line shown for a step the panel sends by itself.
   function askSentBack(results) {
     var sent = results.filter(function (r) { return r.do === 'read' || r.do === 'run'; })
@@ -5712,6 +6047,13 @@
   showWelcome();
   refreshDevices();
   setInterval(loadDevices, 3000);   // hot-plug: pills appear and vanish on their own
+  // "Reinstall ctrlPi API" on a board that already runs the agent (app.mpy and config.json at
+  // the top of its file list, as askCtrlpi() checks), else "Install ctrlPi API".
+  function ctrlPiLabel() {
+    var top = function (name) { return allFiles.some(function (f) { return f.path === name || f.path === '/' + name; }); };
+    document.getElementById('ctrlpi-install-btn').textContent =
+      (top('app.mpy') && top('config.json') ? 'Reinstall' : 'Install') + ' ctrlPi API';
+  }
   // Opens "Install ctrlPi API", filled from the board's config.json and wifi.txt.
   async function openCtrlPiDialog() {
     closeMenu();

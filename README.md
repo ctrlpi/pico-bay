@@ -1,7 +1,7 @@
 # Pico Bay
 
 [![Platform: Cross-Platform](https://img.shields.io/badge/platform-Cross--Platform-006400.svg)](#quick-start)
-[![Version 0.9.61](https://img.shields.io/badge/version-0.9.61-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
+[![Version 0.9.71](https://img.shields.io/badge/version-0.9.71-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-blue.svg)](https://nodejs.org/)
 [![Protocol: MCP](https://img.shields.io/badge/protocol-MCP-006400.svg)](#mcp-server)
 [![Tools: 14](https://img.shields.io/badge/tools-14-006400.svg)](#mcp-tools)
@@ -41,6 +41,7 @@ Port `7426` spells **`PICO`** on a phone keypad, a nod to the T9 years and flip-
 - Shows file sizes and modification times when the board provides them.
 - Creates, renames, moves, uploads, downloads, and recursively deletes files and folders.
 - Opens text files with Python and JSON highlighting.
+- **Edit** (or a click in the open file's code) switches to the editor; **Save** writes the file to the board.
 - Renders a safe Markdown preview without executing embedded HTML.
 - Detects binary files and offers them for download instead of displaying them as text.
 - Downloads and restores the complete filesystem as a standard ZIP archive.
@@ -55,13 +56,15 @@ Port `7426` spells **`PICO`** on a phone keypad, a nod to the T9 years and flip-
 
 ## Build with AI
 
-Ask for code, fixes and explanations in the panel under the editor. Answers come from ctrlPi.com, and know the open board: its model, firmware, WiFi, the ctrlPi API pins in use and its file list.
+Ask the **ctrlPi assistant** in the panel under the editor for code, fixes and explanations. Answers come from ctrlPi.com, and know the open board: its model, firmware, WiFi, the ctrlPi API pins in use and its file list.
 
+- **Approve first:** nothing is sent to ctrlPi.com until you approve it once.
 - **Writes files:** an answer can write or change files on the board. **Review** shows each change before it is saved; **Auto** saves it at once.
 - **Acts on the board:** an answer can read a file, run one and read its output, rename or delete files (a delete always asks first), and follow up with the results.
 - **Fix this:** after a failed run, sends the console output to find and fix the error.
 - **Explain this code:** explains the open file.
 - A few free requests come with each installation; **Sign in with Google** for more.
+- **Folder view:** a folder opens with the assistant card, storage by type, and its `README.md` (or tips when it has none).
 
 ## ctrlPi agents
 
@@ -70,7 +73,14 @@ Open a [ctrlPi agent](https://github.com/ctrlpi/pi-gpio-api) (Raspberry Pi, Pico
 - Lists the agents in `~/.ctrlpi/agents-config.json`, and **Scan the LAN** finds more.
 - Opens the agent's `scripts/` folder: edit, save, rename, delete, download as a ZIP, restore, and **Run** with arguments.
 - Asks for the agent's API key when needed, and offers **Change key** while it is still the default.
-- An agent that does not answer shows as a red pill; click it to try again.
+- An agent that does not answer shows as a red pill; click it to try again. One that refuses its key shows pink; click it to enter the new key.
+- An agent whose IP changed is found again on the LAN by name.
+- **Restart agent** and **Reboot** in the "..." menu.
+
+## ctrlPi cloud
+
+- **Connect ctrlPi cloud** in the "..." menu adds a ctrlPi pill with your files on ctrlPi.com (grey while signed out; click it to sign in).
+- **Create ctrlPi key** saves your key as `ctrlpi.key` on the open board (in `scripts/` when the ctrlPi API is installed), where a program uses it to email you or add a line to a ctrlPi cloud file. **Regenerate** stops the old key everywhere.
 
 ## MCP server
 
