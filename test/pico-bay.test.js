@@ -954,7 +954,7 @@ describe('pure helpers', () => {
     assert.match(html, /<div id="menu">[\s\S]*?https:\/\/pico-bay\.com\/pinout\/pico/);
     // The link becomes the ESP32 pinout while an ESP32 is selected.
     assert.match(html, /pinoutLink\.textContent = espBoard \? 'ESP32 Pinout ↗' : 'Pico\/ESP32 Pinout ↗';/);
-    assert.match(html, /'An agent stops a script itself: after 15 s on a Pi; on a Pico or ESP32 use Restart agent'/);
+    assert.match(html, /'An agent stops a script itself: after script_timeout \(20 s by default\) on a Pi; on a Pico or ESP32 use Restart agent'/);
     // The ctrlPi key goes in scripts/ on a board with the ctrlPi API installed (it runs scripts from there).
     assert.match(html, /var agentOnBoard = !isFolderDevice\(device\) && top\('app\.mpy'\) && top\('config\.json'\);\s*var keyPath = agentOnBoard \? 'scripts\/ctrlpi\.key' : 'ctrlpi\.key';/);
     // The two reset lines follow the device: an agent's restart and reboot.
@@ -2250,6 +2250,9 @@ describe('mocked HTTP API', () => {
     assert.equal(withArgs.response.status, 200);
     const code = microPort.calls.at(-1);
     assert.ok(code.includes("_args = ['25', 'fast']") && code.includes("sys.argv[:] = ['code.py'] + _args") && code.includes("_g['read'](*_args)"), code);
+    // A file that defines read() runs as the agent runs it (not as __main__, args set), so a
+    // __main__ block that prints read() does not call it twice; any other file runs as __main__.
+    assert.ok(code.includes("if 'def read(' in _src:\n    _g = {'args': tuple(_args)}\nelse:\n    _g = {'__name__': '__main__'}\n"), code);
     const badArgs = await api('/api/run?path=code.py&args=' + encodeURIComponent('a;b') + '&dev=' + dev, { method: 'POST' });
     assert.equal(badArgs.response.status, 400);
 
@@ -3695,11 +3698,14 @@ async function testPhysicalInterrupt(device) {
 
 describe('ctrlPi agents', () => {
   // A fake agent: scripts in memory, the scripts API with its key, write states and a run.
-  async function setup(t, { write = 'enabled', sweep = async () => [] } = {}) {
+  async function setup(t, { write = 'enabled', sweep = async () => [], options = {} } = {}) {
     const scripts = { 'cpu-temp.sh': 'echo 47.8\n' };
     const seen = [];
     let key = 'k3y';
     const info = { platform: 'Pi 5 B Rev 1.1', os: 'Bookworm 64-bit', version: '0.9.53', serial: 'abc123' };
+    // The stored config /config/read answers (with the live agent block) and /config/load replaces.
+    const cfg = { notifications: { webhook: '', webhook_key: '' }, bridges: {}, settings: { log_days: 7 }, sensors: {}, gpios: {} };
+    const loads = [];
     const agent = http.createServer((req, res) => {
       let data = '';
       req.on('data', c => { data += c; });
@@ -3710,9 +3716,17 @@ describe('ctrlPi agents', () => {
         if (req.headers['api-key'] !== key) return send(403, { detail: 'Invalid or missing Api-Key header' });
         const body = data ? JSON.parse(data) : {};
         const name = decodeURIComponent(req.url.split('/').pop());
+        if (req.url === '/upgrade') { if (info.version === 'old') return send(500, { error: 'upgrader.mpy missing: install over USB' }); info.version = '0.9.80p'; return send(200, { status: 'upgrading' }); }
         if (req.url === '/restart') return send(200, { status: body.reboot ? 'rebooting' : 'restarting' });
         if (req.url === '/config/update') { if (typeof body.api_key === 'string' && body.api_key) { key = body.api_key; write = 'enabled'; } return send(200, { ok: true }); }
-        if (req.url === '/config/read') return send(200, { name: 'garden', agent: info });
+        if (req.url === '/config/read') return send(200, { name: 'garden', agent: info, ...cfg });
+        if (req.url === '/config/load') {
+          loads.push(body);
+          for (const k of Object.keys(cfg)) delete cfg[k];
+          const { name: _n, ...rest } = body;
+          Object.assign(cfg, rest);
+          return send(200, { name: body.name || 'garden', agent: info, ...cfg });
+        }
         if (req.url === '/script/list') return send(200, { scripts: Object.keys(scripts).sort().map(n => ({ name: n, size: scripts[n].length, modified: '2026-12-01 10:00:00' })), write });
         if (req.url.startsWith('/script/read/')) return name in scripts ? send(200, { name, content: scripts[name] }) : send(404, { detail: 'Script not found' });
         if (req.url.startsWith('/script/write/')) {
@@ -3733,7 +3747,7 @@ describe('ctrlPi agents', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pico-bay-agents-'));
     const configFile = path.join(dir, 'pico-bay-config.json');
     // A lost agent is looked for at these addresses, never on the real LAN.
-    const server = viewer.createServer({ logDevices: false, logErrors: false, configFile, agentSweep: agent => sweep(agent) });
+    const server = viewer.createServer({ logDevices: false, logErrors: false, configFile, agentSweep: agent => sweep(agent), ...options });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(async () => {
       server.closeAllConnections();
@@ -3748,8 +3762,75 @@ describe('ctrlPi agents', () => {
         body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body) });
       return { status: response.status, body: await response.json() };
     };
-    return { call, base, scripts, seen, dir, configFile, info, port: agent.address().port };
+    return { call, base, scripts, seen, dir, configFile, info, cfg, loads, setWrite: w => { write = w; }, port: agent.address().port };
   }
+
+  test('Check for upgrade: numbers compared, GitHub away, the right project', async () => {
+    const release = tag => async url => { asked = url; return new Response(JSON.stringify({ tag_name: tag, published_at: '2026-12-19T15:47:53Z', body: 'add: x' })); };
+    let asked = '';
+    const state = async (kind, have, tag) => (await viewer.ctrlpiUpgradeCheck(kind, have, release(tag))).state;
+    assert.equal(await state('pi', '0.9.71p', 'v0.9.71'), 'latest');
+    assert.equal(asked, 'https://api.github.com/repos/ctrlpi/pi-gpio-api/releases/latest');
+    assert.equal(await state('pico', '0.9.9', 'v0.9.71'), 'upgrade', 'numbers, not text');
+    assert.match(asked, /\/pico-gpio-api\//);
+    assert.equal(await state('esp32', '1.0.0', 'v0.9.71'), 'ahead');
+    assert.match(asked, /\/esp32-gpio-api\//);
+    assert.equal(await state('pi', '', 'v0.9.71'), 'unknown');
+    for (const bad of [async () => { throw new Error('offline'); }, async () => new Response('{}', { status: 403 })]) {
+      assert.equal((await viewer.ctrlpiUpgradeCheck('pi', '0.9.71', bad)).state, 'offline');
+    }
+  });
+
+  test('an agent is checked, upgraded with its own /upgrade, and answers its new version', async t => {
+    const { call, info, seen, port } = await setup(t, { options: { fetchRelease: async () => new Response(JSON.stringify({ tag_name: 'v0.9.80', published_at: '2026-12-30T00:00:00Z', body: 'add: y' })) } });
+    const q = 'dev=' + encodeURIComponent((await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev);
+    assert.deepEqual((await call('GET', '/api/ctrlpi/latest?' + q)).body, { kind: 'pi', installed: '0.9.53', latest: '0.9.80', published: '2026-12-30',
+      notes: 'add: y', url: 'https://github.com/ctrlpi/pi-gpio-api/releases/latest', state: 'upgrade' });
+    assert.ok(!seen.includes('POST /upgrade'), 'a check upgrades nothing');
+    assert.deepEqual((await call('POST', '/api/ctrlpi/upgrade?' + q)).body, { ok: true });
+    assert.equal(seen.filter(x => x === 'POST /upgrade').length, 1);
+    assert.equal((await call('GET', '/api/ctrlpi/version?' + q)).body.version, '0.9.80p');
+    assert.equal((await call('GET', '/api/ctrlpi/latest?' + q)).body.state, 'latest');
+    info.platform = 'Raspberry Pi Pico W with RP2040';
+    assert.equal((await call('GET', '/api/ctrlpi/latest?' + q)).body.kind, 'pico');
+    info.version = 'old';
+    assert.match((await call('POST', '/api/ctrlpi/upgrade?' + q)).body.error, /install over USB/);
+  });
+
+  test('an agent\'s config.json is listed first, hides bridges and the webhook key, and saves through /config/load', async t => {
+    const { call, base, cfg, loads, scripts, setWrite, port } = await setup(t);
+    Object.assign(cfg, { notifications: { webhook: 'http://x/hook', webhook_key: 'whk' }, bridges: { matter: 'http://m', matter_key: 'mk' } });
+    scripts['config.json'] = '{}';
+    const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
+    const q = 'dev=' + encodeURIComponent(dev);
+    const files = (await call('GET', '/api/files?' + q)).body.files;
+    assert.deepEqual(files.map(f => f.path), ['config.json', 'cpu-temp.sh'], 'config.json first, a script of that name hidden');
+    assert.equal(files[0].config, true);
+    const text = (await call('GET', '/api/file?path=config.json&' + q)).body.text;
+    const shown = JSON.parse(text);
+    assert.equal('agent' in shown || 'bridges' in shown, false, 'no live agent block, no bridges');
+    assert.equal(shown.notifications.webhook_key, '(set: kept when saved)');
+    assert.doesNotMatch(text, /whk|mk/, 'no key in the shown file');
+    // A save adds a sensor: the webhook key and the bridges come back from the agent, api_key and agent are dropped.
+    shown.sensors = { light: { script: 'bh1750.py' } };
+    const save = async body => (await fetch(base + '/api/file?path=config.json&' + q, { method: 'PUT', body })).status;
+    assert.equal(await save(JSON.stringify({ ...shown, api_key: 'evil', agent: { x: 1 } })), 200);
+    const sent = loads.at(-1);
+    assert.deepEqual(sent.sensors, { light: { script: 'bh1750.py' } });
+    assert.equal(sent.notifications.webhook_key, 'whk');
+    assert.deepEqual(sent.bridges, { matter: 'http://m', matter_key: 'mk' });
+    assert.equal('api_key' in sent || 'agent' in sent, false);
+    assert.equal(scripts['config.json'], '{}', 'the save never writes a script');
+    // Refused: bad JSON, rename, delete, run, and any save with the default key.
+    assert.equal(await save('{ bad'), 400);
+    assert.equal((await call('POST', '/api/rename?path=config.json&to=x.json&' + q)).status, 400);
+    assert.equal((await call('DELETE', '/api/file?path=config.json&' + q)).status, 400);
+    assert.equal((await call('POST', '/api/run?path=config.json&' + q)).status, 400);
+    setWrite('default_key');
+    await call('GET', '/api/files?' + q);
+    assert.equal(await save(JSON.stringify(shown)), 403);
+    assert.equal(loads.length, 1, 'nothing else reached /config/load');
+  });
 
   test('an agent\'s file list brings its details up to date after an upgrade, and saves them', async t => {
     const { call, info, port, configFile } = await setup(t);
@@ -3762,6 +3843,128 @@ describe('ctrlPi agents', () => {
     const saved = JSON.parse(fs.readFileSync(configFile, 'utf8')).agents[0];
     assert.deepEqual([saved.version, saved.ram, saved.serial], ['0.9.71c', '520KB', 'abc123']);
     assert.equal((await call('GET', '/api/devices')).body.agents[0].version, '0.9.71c');
+  });
+
+  test('a LAN scan lists the devices with SSH and no agent beside the agents', async t => {
+    const ssh = require('node:net').createServer(socket => socket.destroy());
+    await new Promise(resolve => ssh.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => ssh.close(resolve)));
+    const { call, dir, port } = await setup(t, { options: { scanHosts: () => ['127.0.0.1'], sshPort: ssh.address().port } });
+    // A real agent on this machine (a Pi running the tests) must not answer the scan.
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (url, init) => String(url).startsWith('http://127.0.0.1:8314/') ? Promise.reject(new Error('no agent')) : realFetch(url, init);
+    t.after(() => { globalThis.fetch = realFetch; });
+    let scan = (await call('GET', '/api/agents?scan=1')).body;
+    assert.deepEqual(scan.agents, []);
+    assert.deepEqual(scan.ssh.map(d => [d.ip, d.pi]), [['127.0.0.1', false]]);
+    assert.equal('ssh' in (await call('GET', '/api/agents')).body, false, 'only a scan looks for SSH');
+    // The same address with an agent that answers: an agent only.
+    fs.writeFileSync(path.join(dir, 'agents-config.json'), JSON.stringify({ agents: [{ name: 'garden', ip: '127.0.0.1', port, api_key: 'k3y' }] }));
+    scan = (await call('GET', '/api/agents?scan=1')).body;
+    assert.deepEqual([scan.agents.map(a => a.name), scan.ssh], [['garden'], []]);
+  });
+
+  test('the wait after an install is answered quietly until the agent is up', async t => {
+    const { call, port } = await setup(t);
+    const closed = await new Promise(resolve => {
+      const s = require('node:net').createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+    });
+    const add = body => call('POST', '/api/agents/add', { ip: '127.0.0.1', key: 'k3y', ...body });
+    assert.deepEqual(await add({ port: closed, wait: true }), { status: 200, body: { waiting: true } });
+    assert.ok((await add({ port: closed })).status >= 500, 'a plain Add still says the agent does not answer');
+    assert.equal((await add({ port, wait: true })).body.label, 'garden');
+    assert.equal((await add({ port, wait: true, key: 'bad' })).status, 401);
+  });
+
+  test('a device is asked for its own .local name', async t => {
+    const device = require('node:dgram').createSocket('udp4');
+    await new Promise(resolve => device.bind(0, '127.0.0.1', resolve));
+    t.after(() => device.close());
+    let asked = 0, reply;
+    device.on('message', (query, from) => {
+      asked++;
+      const answer = reply(query);
+      if (answer) device.send(answer, from.port, from.address);
+    });
+    const { mdnsName } = viewer._test, port = device.address().port;
+    // The question back, then a PTR record: its name a pointer to the question, the data b2.local.
+    const ptr = query => {
+      const head = Buffer.from(query); head.writeUInt16BE(0x8400, 2); head.writeUInt16BE(1, 6);
+      return Buffer.concat([head, Buffer.from('\xc0\x0c\0\x0c\0\x01\0\0\0\x0a\0\x0a\x02b2\x05local\0', 'latin1')]);
+    };
+    reply = query => { assert.match(query.toString('latin1'), /\x011\x010\x010\x03127\x07in-addr\x04arpa/); return ptr(query); };
+    assert.equal(await mdnsName('127.0.0.1', port), 'b2.local');
+    assert.equal(asked, 1);
+    // A lost first answer is asked for again; garbage and silence give no name.
+    asked = 0; reply = query => asked > 1 && ptr(query);
+    assert.equal(await mdnsName('127.0.0.1', port), 'b2.local');
+    asked = 0; reply = query => ptr(query).subarray(0, 60);
+    assert.equal(await mdnsName('127.0.0.1', port), '');
+    assert.equal(asked, 3);
+  });
+
+  test('Install ctrlPi opens a terminal with an ssh command, or only returns it', async t => {
+    const opened = [];
+    const { call, base } = await setup(t, { options: { openTerminal: c => { opened.push(c); return true; } } });
+    const good = { ip: '10.0.0.5', user: 'pi', name: 'gar"den $(x)', key: "k'3;y", package: 'lite' };
+    const done = await call('POST', '/api/agents/install', good);
+    assert.deepEqual([done.status, done.body.opened, opened], [200, true, [done.body.command]]);
+    const parts = /^ssh -t -o StrictHostKeyChecking=accept-new pi@10\.0\.0\.5 "bash <\(echo ([A-Za-z0-9+/=]+) \| base64 -d\)"$/.exec(done.body.command);
+    assert.ok(parts, 'nothing typed in the page is in the command as text');
+    const script = Buffer.from(parts[1], 'base64').toString();
+    assert.match(script, /bash -s -- --lite/);
+    assert.deepEqual(JSON.parse(Buffer.from(/echo ([A-Za-z0-9+/=]+) \| base64 -d > pi-gpio-api\/config\.json/.exec(script)[1], 'base64')), { api_key: "k'3;y", name: 'gar"den $(x)' });
+    for (const bad of [{ ip: '10.0.0.5;x' }, { user: '-oProxyCommand=x' }, { user: 'pi;x' }, { user: '' }, { name: '' }, { name: 'a\nb' }, { key: 'a b' }, { package: 'x' }]) {
+      assert.equal((await call('POST', '/api/agents/install', { ...good, ...bad })).status, 400, JSON.stringify(bad));
+    }
+    // A page opened from another computer gets the command, never a window on this one.
+    const remote = await new Promise((resolve, reject) => {
+      const req = require('node:http').request(base + '/api/agents/install', { method: 'POST', headers: { Host: '192.168.1.9:7426' } }, res => {
+        let text = ''; res.on('data', d => { text += d; }); res.on('end', () => resolve(JSON.parse(text)));
+      });
+      req.on('error', reject); req.end(JSON.stringify(good));
+    });
+    assert.equal(remote.opened, false);
+    assert.equal(remote.command, done.body.command);
+    assert.equal(opened.length, 1);
+  });
+
+  test('the install script: Pi check, config.json, installer, then the service', { skip: process.platform === 'win32' }, t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pico-bay-install-test-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const stub = (name, body) => fs.writeFileSync(path.join(dir, name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
+    const log = path.join(dir, 'log');
+    // The service file in the test's own folder: a Pi running the tests may have the real one.
+    const unit = path.join(dir, 'pi-gpio-api.service'), realUnit = 'unit=/etc/systemd/system/pi-gpio-api.service\n';
+    const script = viewer._test.piInstallScript({ name: 'garden', key: 'k3y', pkg: 'full' });
+    assert.ok(script.includes(realUnit));
+    const run = () => {
+      fs.writeFileSync(log, '');
+      const r = require('node:child_process').spawnSync('bash', ['-c', script.replace(realUnit, 'unit="' + unit + '"\n')],
+        { env: { PATH: dir + ':/usr/bin:/bin', HOME: dir, LOG: log }, encoding: 'utf8' });
+      return { code: r.status, out: r.stdout, log: fs.readFileSync(log, 'utf8') };
+    };
+    const config = path.join(dir, 'pi-gpio-api', 'config.json');
+    stub('sudo', 'echo "sudo $*" >> "$LOG"; [ "$1" != tee ] || cat >> "$LOG"');
+    stub('curl', 'echo \'echo "install $*" >> "$LOG"\'');
+    stub('grep', 'exit 1');
+    let r = run();
+    assert.deepEqual([r.code, r.log, fs.existsSync(config)], [1, '', false], 'not a Raspberry Pi: nothing is touched');
+    stub('grep', 'exit 0');
+    r = run();
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), { api_key: 'k3y', name: 'garden' });
+    assert.equal(fs.statSync(config).mode & 0o777, 0o600);
+    assert.match(r.log, /^install --full\nsudo tee .*\/pi-gpio-api\.service\n\[Unit\]\n[^]*ExecStart=.*\/pi-gpio-api\/run\.sh\n[^]*sudo systemctl daemon-reload\nsudo systemctl enable pi-gpio-api\nsudo systemctl restart pi-gpio-api\n$/);
+    // A service file already there is kept.
+    fs.writeFileSync(unit, '[Unit]\n');
+    r = run();
+    assert.deepEqual([r.code, r.log], [0, 'install --full\nsudo systemctl daemon-reload\nsudo systemctl enable pi-gpio-api\nsudo systemctl restart pi-gpio-api\n']);
+    // A Pi with a config keeps it; a failed download starts nothing.
+    fs.writeFileSync(config, '{"api_key":"old"}');
+    stub('curl', 'exit 22');
+    r = run();
+    assert.deepEqual([r.code, r.log, fs.readFileSync(config, 'utf8')], [1, '', '{"api_key":"old"}']);
   });
 
   test('adds an agent once its key works, and keeps the key out of the page', async t => {
@@ -3793,7 +3996,7 @@ describe('ctrlPi agents', () => {
     const dev = (await call('POST', '/api/agents/add', { ip: '127.0.0.1', port, key: 'k3y' })).body.dev;
     const q = '?dev=' + encodeURIComponent(dev);
     const list = await call('GET', '/api/files' + q);
-    assert.deepEqual(list.body.files.map(f => [f.path, f.size, f.isDir]), [['cpu-temp.sh', 10, false]]);
+    assert.deepEqual(list.body.files.filter(f => !f.config).map(f => [f.path, f.size, f.isDir]), [['cpu-temp.sh', 10, false]]);
     assert.equal(list.body.write, 'enabled');
     assert.deepEqual((await call('GET', '/api/file' + q + '&path=cpu-temp.sh')).body, { path: 'cpu-temp.sh', size: 10, binary: false, text: 'echo 47.8\n' });
     assert.equal((await call('PUT', '/api/file' + q + '&path=hum.py', undefined, 'print(40)\n')).status, 200);
@@ -3810,7 +4013,7 @@ describe('ctrlPi agents', () => {
     assert.equal((await call('POST', '/api/mkdir' + q + '&path=lib')).status, 400, 'no folders');
     assert.deepEqual((await call('POST', '/api/run' + q + '&path=cpu-temp.sh&args=a1%20b2')).body, { out: 'ran cpu-temp.sh a1 b2\n', err: '', exit_code: 0 });
     assert.deepEqual((await call('POST', '/api/run' + q + '&path=bad.sh')).body, { out: 'ran bad.sh\n', err: 'Exit code 2\n', exit_code: 2 });
-    assert.match((await call('POST', '/api/run' + q + '&path=slow.sh')).body.err, /stopped after 15 s/);
+    assert.match((await call('POST', '/api/run' + q + '&path=slow.sh')).body.err, /ran past the agent's time limit \(script_timeout, 20 s by default\)/);
     assert.equal((await call('POST', '/api/run' + q + '&path=cpu-temp.sh&args=' + encodeURIComponent('a;rm'))).status, 400);
     assert.equal((await call('GET', '/api/file' + q + '&path=missing.py')).status, 404);
   });
@@ -4256,6 +4459,7 @@ describe('page: agents, run arguments and console per board', () => {
   test('ctrlPi cloud: the menu line after Connect a ctrlPi agent, a grey pill when signed out, the token on its calls', () => {
     assert.match(html, /id="add-agent-btn"[^\n]*\n\s*<button id="cloud-btn" onclick="closeMenu\(\); toggleCloud\(\)">Connect ctrlPi cloud<\/button>/);
     assert.match(html, /on \? 'Disconnect ctrlPi cloud' : 'Connect ctrlPi cloud'/);
+    assert.match(html, /getElementById\(on \? 'hide-system-files' : 'add-agent-btn'\)\.after\(btn\)/);
     assert.match(html, /capabilities: \{ console: false, run: false \}, serial: '', firmwareLabel: 'ctrlPi cloud'/);
     assert.match(html, /'ctrlPi cloud: signed out\. Click to sign in\.'/);
     assert.match(html, /You must sign in to connect ctrlPi cloud\./);
@@ -4264,17 +4468,18 @@ describe('page: agents, run arguments and console per board', () => {
     assert.match(html, /if \(isCloudDevice\(nextDevice\) && cloudGrey\(\)\) \{ await cloudSignin\(\); return false; \}/);
   });
 
-  test('a folder with no README shows the tips as numbered steps, with the API key note on an agent', () => {
+  test('a folder with no README shows the tips as numbered steps, with the API key note on an agent on the default key', () => {
     assert.match(html, /return '<div class="hstep ' \+ t\[0\] \+ '"><span class="hn">' \+ \(i \+ 1\) \+ '<\/span>/);
-    assert.match(html, /var key = agent \? '<div class="hkey">/);
+    assert.match(html, /var key = agent && d\.write === 'default_key' \? '<div class="hkey">/);
     assert.ok(html.includes('To edit over the API, the agent needs its own API key: the default your-secret-key allows read-only.'));
     assert.ok(!html.includes('class="dtip'));
   });
 
-  test('the welcome screen has three action cards: Rescan, Read the guide, ctrlPi cloud (Open, Connect, or Sign in)', () => {
-    const order = ['class="wcard blue" id="welcome-rescan-btn"', 'class="wcard green" onclick="showReadme()"', 'class="wcard purple" id="welcome-cloud"'].map(x => html.indexOf(x));
+  test('the welcome screen has three action cards: Rescan, Connect ctrlPi agent, ctrlPi cloud (Open, Connect, or Sign in), then the guide link', () => {
+    const order = ['class="wcard blue" id="welcome-rescan-btn"', 'class="wcard green" id="welcome-agent" onclick="openAgentDialog()"', 'class="wcard purple" id="welcome-cloud"', 'class="welcome-guide" href="#" onclick="showReadme(); return false;"'].map(x => html.indexOf(x));
     assert.ok(order[0] > 0);
     assert.deepStrictEqual(order, [...order].sort((a, b) => a - b));
+    assert.match(html, /id="refresh-btn"[^]{0,900}id="agent-add-btn" onclick="openAgentDialog\(\)"/, 'and the + right of Scan');
     assert.match(html, /var label = open \? 'Open ctrlPi cloud' : askAuth \? 'Connect ctrlPi cloud' : 'Sign in to ctrlPi cloud';/);
     assert.match(html, /el\.hidden = !!askAuth && cloudProblem === 'blocked';/);
     assert.match(html, /if \(cloudOn && !cloudGrey\(\)\) \{ await selectDev\('cloud'\); return; \}\n\s*if \(!askAuth\) \{ await cloudSignin\(\); return; \}\n\s*cloudSignedIn\(\);/);

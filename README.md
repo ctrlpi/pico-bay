@@ -1,7 +1,7 @@
 # Pico Bay
 
 [![Platform: Cross-Platform](https://img.shields.io/badge/platform-Cross--Platform-006400.svg)](#quick-start)
-[![Version 0.9.71](https://img.shields.io/badge/version-0.9.71-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
+[![Version 0.9.72](https://img.shields.io/badge/version-0.9.72-blue.svg)](https://github.com/ctrlpi/pico-bay/tags)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-blue.svg)](https://nodejs.org/)
 [![Protocol: MCP](https://img.shields.io/badge/protocol-MCP-006400.svg)](#mcp-server)
 [![Tools: 14](https://img.shields.io/badge/tools-14-006400.svg)](#mcp-tools)

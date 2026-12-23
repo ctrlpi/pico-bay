@@ -144,6 +144,27 @@
   #agent-dialog .fd-list svg { color: #1a7f37; flex: none; }
   #agent-dialog .fd-empty { padding: 14px; font-size: 12px; color: #8c959f; }
   #agent-dialog .fd-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  #agent-dialog .fd-list button.bare svg { color: #bc4c00; }
+  /* Install ctrlPi on a device the scan found with SSH and no agent. */
+  #install-dialog { width: min(480px, calc(100vw - 32px)); margin: auto; border: 1px solid #d0d7de; border-radius: 10px;
+                    background: #fff; color: #1f2328; box-shadow: 0 16px 48px rgba(31,35,40,0.25); padding: 20px; font-size: 13px; }
+  #install-dialog::backdrop { background: rgba(31,35,40,0.38); }
+  #install-dialog h2 { font-size: 16px; margin: 0 0 4px; }
+  #install-dialog .in-host { font-size: 12px; color: #57606a; margin: 0 0 14px; }
+  #install-dialog .in-field { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; }
+  #install-dialog .in-field input[type=text] { height: 30px; padding: 0 8px; border: 1px solid #d0d7de; border-radius: 6px; font: inherit; background: #fff; color: inherit; min-width: 0; }
+  #install-dialog .in-field label { display: inline-flex; align-items: center; gap: 5px; margin-right: 14px; }
+  #install-dialog ol { margin: 14px 0 0; padding: 10px 12px 10px 30px; border-radius: 8px; background: #ddf4ff; color: #0a3069; line-height: 1.6; }
+  #install-dialog .in-note { font-size: 12px; color: #57606a; line-height: 1.5; margin: 10px 0 0; }
+  #install-dialog .in-error { color: #cf222e; margin: 10px 0 0; }
+  #install-dialog .in-error:empty { display: none; }
+  #install-dialog .in-wait { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; font-weight: 600; }
+  #install-dialog .in-wait i { flex: none; width: 16px; height: 16px; border: 2px solid #1a7f37; border-right-color: transparent; border-radius: 50%; animation: in-spin .8s linear infinite; }
+  @keyframes in-spin { to { transform: rotate(360deg); } }
+  #install-dialog .mount-command { margin-top: 10px; }
+  #install-dialog .mount-command code { flex: 1; min-width: 0; max-height: 84px; overflow: auto; overflow-wrap: anywhere; font-size: 11px; }
+  #install-dialog .in-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  #install-dialog [hidden] { display: none; }
   /* The chip icon. */
   .pill .pico-icon {
     width: 15px; height: 15px; flex: 0 0 auto; color: #656d76;
@@ -207,8 +228,9 @@
   .btn.icon { width: 28px; height: 28px; padding: 0; justify-content: center; }
   .btn.icon svg { pointer-events: none; }
   /* Scan spins while a scan runs. */
-  #refresh-btn { background: transparent; border-color: transparent; }
-  #refresh-btn:hover:not(:disabled) { background: transparent; border-color: transparent; color: #0969da; }
+  #refresh-btn, #agent-add-btn { background: transparent; border-color: transparent; }
+  #agent-add-btn { margin-left: -12px; }
+  #refresh-btn:hover:not(:disabled), #agent-add-btn:hover { background: transparent; border-color: transparent; color: #0969da; }
   #refresh-btn.refreshing { background: transparent; border-color: transparent; color: #0969da; opacity: 1; }
   #refresh-btn.refreshing svg { animation: refresh-spin 700ms linear infinite; }
   @keyframes refresh-spin { to { transform: rotate(360deg); } }
@@ -319,7 +341,10 @@
   .welcome-content strong { color: #24292f; }
   .welcome-content .welcome-heading { color: #1f883d; }
   .welcome-content .btn { margin: 0 5px; }
-  /* The welcome screen's three action cards: Rescan (blue), Read the guide (green), ctrlPi cloud (purple). */
+  .welcome-guide { color: #0969da; text-decoration: none; }
+  .welcome-guide svg { margin-right: 6px; vertical-align: -2px; }
+  .welcome-guide:hover { text-decoration: underline; }
+  /* The welcome screen's three action cards: Rescan (blue), Connect ctrlPi agent (green), ctrlPi cloud (purple). */
   .wcards { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 32px 0 36px; }
   .wcard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 180px; padding: 12px 14px;
     border: 1px solid; border-radius: 10px; text-align: left; font: inherit; cursor: pointer; transition: background 120ms ease; }
@@ -378,6 +403,9 @@
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .file.dir .fname { color: #0969da; }
+  /* An agent's config.json: first, set apart from its scripts by a thicker line. */
+  .file.agentcfg { border-bottom: 3px solid #d0d7de; }
+  .file.agentcfg .fname { color: #8250df; }
   .file .fmeta { font-size: 11px; color: #8c959f; margin-left: auto; flex: 0 0 auto;
                  white-space: nowrap; }
   /* Room for the delete button only while it shows. */
@@ -553,7 +581,12 @@
     #dirview .drow-grid .dcard.tbar .dlegend { display: block; margin: 0; font-size: 11px; line-height: 1.55; }
     #dirview .drow-grid .dcard.tbar .dlegend span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
-  #dirview .dcard.ctrlpi { border-top: 3px solid #fb8500; background: linear-gradient(180deg, rgba(251,133,0,.07), #fff 70%); }
+  #dirview .dcard.ctrlpi { position: relative; border-top: 3px solid #fb8500; background: linear-gradient(180deg, rgba(251,133,0,.07), #fff 70%); }
+  #dirview .dcard.ctrlpi .dlabel, #dirview .dcard.ctrlpi .dvalue { padding-right: 52px; }
+  #dirview .dcheck { position: absolute; top: 8px; right: 10px; padding: 0; border: 0; background: none; color: #0969da; font: inherit; font-size: 9px; line-height: 1.25; text-align: right; cursor: pointer; }
+  #dirview .dcheck:hover { text-decoration: underline; }
+  #dirview .dcheck:disabled { color: #8c959f; cursor: default; text-decoration: none; }
+  #dialog-message .up-notes { max-height: 180px; overflow: auto; margin: 10px 0; padding: 8px 10px; border-radius: 6px; background: rgba(9,105,218,.08); overflow-wrap: anywhere; }
   /* The folder view's sections: power-up, the assistant card and storage by type, README or how-to. */
   #dirview .dsection { border: 1px solid #d0d7de; border-radius: 10px; padding: 12px 14px; background: #fff; margin-bottom: 14px; }
   #dirview .dhead { font-size: 11px; font-weight: 600; color: #57606a; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px; }
@@ -575,6 +608,10 @@
   #dirview .dnote { font-size: 12px; color: #57606a; margin-top: 2px; }
   #dirview .dnote.dnone { margin-top: 0; }
   #dirview .dmd { font-size: 14px; line-height: 1.6; }
+  /* The README: no frame, its name on the right. */
+  #dirview .dsection.dreadme, body.dark-mode #dirview .dsection.dreadme, html.dark-mode #dirview .dsection.dreadme { border: 0; background: none; padding: 4px 2px; }
+  #dirview .dreadme .dhead { text-align: right; }
+  #dirview .dmd ul, #dirview .dmd ol { padding-left: 1.5em; }
   #dirview .dtxt { margin: 0; white-space: pre-wrap; font-size: 13px; }
   #dirview .dhow { margin-bottom: 14px; }
   #dirview .dask { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer; border: 0; border-radius: 10px;
@@ -926,6 +963,12 @@
   body.dark-mode #agent-dialog .fd-list button, html.dark-mode #agent-dialog .fd-list button { color: #e6edf3; border-bottom-color: #21262d; }
   body.dark-mode #agent-dialog .fd-list button:hover, html.dark-mode #agent-dialog .fd-list button:hover { background: #21262d; }
   body.dark-mode #agent-dialog .fd-list svg, html.dark-mode #agent-dialog .fd-list svg { color: #3fb950; }
+  body.dark-mode #agent-dialog .fd-list button.bare svg, html.dark-mode #agent-dialog .fd-list button.bare svg { color: #f0883e; }
+  body.dark-mode #install-dialog, html.dark-mode #install-dialog { background: #161b22; color: #e6edf3; border-color: #30363d; }
+  body.dark-mode #install-dialog .in-host, html.dark-mode #install-dialog .in-host,
+  body.dark-mode #install-dialog .in-note, html.dark-mode #install-dialog .in-note { color: #8b949e; }
+  body.dark-mode #install-dialog .in-field input[type=text], html.dark-mode #install-dialog .in-field input[type=text] { background: #0d1117; border-color: #30363d; }
+  body.dark-mode #install-dialog ol, html.dark-mode #install-dialog ol { background: rgba(56,139,253,0.15); color: #a5d6ff; }
   body.dark-mode .pill .readonly, html.dark-mode .pill .readonly { color: #d2a8ff; }
   body.dark-mode .pill.active .serial, html.dark-mode .pill.active .serial { color: #58a6ff; }
   body.dark-mode .pill .pico-icon, html.dark-mode .pill .pico-icon { color: #8b949e; }
@@ -970,12 +1013,14 @@
   body.dark-mode .btn:active:not(:disabled), html.dark-mode .btn:active:not(:disabled) {
     background: #282e33;
   }
-  body.dark-mode #refresh-btn, html.dark-mode #refresh-btn {
+  body.dark-mode #refresh-btn, html.dark-mode #refresh-btn,
+  body.dark-mode #agent-add-btn, html.dark-mode #agent-add-btn {
     background: transparent;
     border-color: transparent;
     color: #8b949e;
   }
-  body.dark-mode #refresh-btn:hover:not(:disabled), html.dark-mode #refresh-btn:hover:not(:disabled) {
+  body.dark-mode #refresh-btn:hover:not(:disabled), html.dark-mode #refresh-btn:hover:not(:disabled),
+  body.dark-mode #agent-add-btn:hover, html.dark-mode #agent-add-btn:hover {
     color: #58a6ff;
     background: transparent;
     border-color: transparent;
@@ -1164,6 +1209,8 @@
   }
   body.dark-mode .file .fname, html.dark-mode .file .fname { color: #c9d1d9; }
   body.dark-mode .file.dir .fname, html.dark-mode .file.dir .fname { color: #58a6ff; }
+  body.dark-mode .file.agentcfg, html.dark-mode .file.agentcfg { border-bottom-color: #30363d; }
+  body.dark-mode .file.agentcfg .fname, html.dark-mode .file.agentcfg .fname { color: #d2a8ff; }
   body.dark-mode .file .fmeta, body.dark-mode .file .twist, body.dark-mode .file .fdir,
   html.dark-mode .file .fmeta, html.dark-mode .file .twist, html.dark-mode .file .fdir { color: #8b949e; }
   body.dark-mode .file .acts button, html.dark-mode .file .acts button {
@@ -1204,6 +1251,7 @@
   body.dark-mode #main.welcome-mode #ph-title, html.dark-mode #main.welcome-mode #ph-title { color: #e6edf3; }
   body.dark-mode #main.welcome-mode #ph-sub, html.dark-mode #main.welcome-mode #ph-sub { color: #8b949e; }
   body.dark-mode .welcome-content strong, html.dark-mode .welcome-content strong { color: #e6edf3; }
+  body.dark-mode .welcome-guide, html.dark-mode .welcome-guide { color: #58a6ff; }
   body.dark-mode .welcome-content .welcome-heading, html.dark-mode .welcome-content .welcome-heading { color: #3fb950; }
   body.dark-mode #bootsel-options .install-note, html.dark-mode #bootsel-options .install-note { color: #8b949e; }
   body.dark-mode #bootsel-options .install-unavailable, html.dark-mode #bootsel-options .install-unavailable { color: #f85149; }
@@ -1264,6 +1312,7 @@
   body.dark-mode #dirview .hstep.add .hn, html.dark-mode #dirview .hstep.add .hn { background: rgba(187,128,9,0.2); color: #e3b341; }
   body.dark-mode #dirview .hkey, html.dark-mode #dirview .hkey { color: #e3b341; }
   body.dark-mode #dirview .dfile, html.dark-mode #dirview .dfile { color: #58a6ff; }
+  body.dark-mode #dirview .dcheck:not(:disabled), html.dark-mode #dirview .dcheck:not(:disabled) { color: #58a6ff; }
   body.dark-mode #dirview .dcard .dlabel, html.dark-mode #dirview .dcard .dlabel { color: #8b949e; }
   body.dark-mode #dirview .dcard .dvalue, html.dark-mode #dirview .dcard .dvalue { color: #e6edf3; }
   body.dark-mode #dirview .dcard.files, html.dark-mode #dirview .dcard.files { border-top-color: #58a6ff; }
@@ -1439,6 +1488,10 @@
   <button class="btn icon" id="refresh-btn" onclick="refreshDevices()" title="Scan USB for connected boards">
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 0 1-9.6 3.65M2.5 8a5.5 5.5 0 0 1 9.6-3.65"/><path d="M12.5 1.5v3h-3M3.5 14.5v-3h3"/></svg>
   </button>
+  <!-- Connect a ctrlPi agent, as in the "..." menu. -->
+  <button class="btn icon" id="agent-add-btn" onclick="openAgentDialog()" title="Connect a ctrlPi agent" aria-label="Connect a ctrlPi agent">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>
+  </button>
   <span id="spacer"></span>
   <span id="storage"></span>
   <!-- Dark / light theme toggle. -->
@@ -1601,14 +1654,15 @@
         <div class="welcome-content">
           <div class="wcards">
             <!-- Shown once a scan has finished (setScanning). -->
-            <button class="wcard blue" id="welcome-rescan-btn" onclick="refreshDevices()" style="display: none"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.46-3.54M13.5 2v3h-3"/></svg><span class="wt">Rescan for boards</span><span class="ws">After plugging one in</span></button>
-            <button class="wcard green" onclick="showReadme()"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h4A2 2 0 0 1 8 5.5v8a1.5 1.5 0 0 0-1.5-1.5H2zM14 3.5h-4A2 2 0 0 0 8 5.5v8A1.5 1.5 0 0 1 9.5 12H14z"/></svg><span class="wt">Read the guide</span><span class="ws">Everything Pico Bay does</span></button>
+            <button class="wcard blue" id="welcome-rescan-btn" onclick="refreshDevices()" style="display: none"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 0 1-9.6 3.65M2.5 8a5.5 5.5 0 0 1 9.6-3.65"/><path d="M12.5 1.5v3h-3M3.5 14.5v-3h3"/></svg><span class="wt">Rescan for boards</span><span class="ws">After plugging one in</span></button>
+            <button class="wcard green" id="welcome-agent" onclick="openAgentDialog()"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.75a8 8 0 0 1 11 0M4.6 9.15a5 5 0 0 1 6.8 0M6.75 11.5a2 2 0 0 1 2.5 0"/></svg><span class="wt">Connect ctrlPi agent</span><span class="ws">Over the network, no USB</span></button>
             <!-- ctrlPi cloud: open it, connect it, or sign in to connect it (renderWelcomeCloud). -->
             <button class="wcard purple" id="welcome-cloud" onclick="welcomeCloud()" hidden></button>
           </div>
           <p><strong class="welcome-heading">Your next project starts here.</strong></p>
           <p>Connect a Raspberry Pi Pico or ESP32 board using a USB data cable.<br>
           It will appear in the top bar automatically.</p>
+          <p><a class="welcome-guide" href="#" onclick="showReadme(); return false;"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5h4A2 2 0 0 1 8 5.5v8a1.5 1.5 0 0 0-1.5-1.5H2zM14 3.5h-4A2 2 0 0 0 8 5.5v8A1.5 1.5 0 0 1 9.5 12H14z"/></svg>Read the guide</a></p>
         </div>
         <!-- Install options for BOOTSEL and ESP download-mode devices. -->
         <div id="bootsel-options"></div>
@@ -1715,7 +1769,7 @@
 <!-- "Connect a ctrlPi agent": the shared agents list, a LAN scan, and the key when it is needed. -->
 <dialog id="agent-dialog">
   <h2>Connect a ctrlPi agent</h2>
-  <p class="fd-note">Its scripts folder opens like a board: edit, save and run its scripts over the network. The list shows the agents other ctrlPi tools know that answer now; Scan the LAN finds more.</p>
+  <p class="fd-note">Its scripts folder opens like a board: edit, save and run its scripts over the network. The list shows the ctrlPi agents on your network, and devices with SSH where ctrlPi can be installed on a Raspberry Pi.</p>
   <div class="fd-list" id="ad-list"></div>
   <div class="ad-key" id="ad-key-row" hidden><label for="ad-key" id="ad-key-label">API key</label><input id="ad-key" type="password" autocomplete="off"></div>
   <div class="fd-actions">
@@ -1723,6 +1777,32 @@
     <span style="flex:1"></span>
     <button class="btn" type="button" id="ad-cancel">Cancel</button>
     <button class="btn primary" type="button" id="ad-add" disabled>Add</button>
+  </div>
+</dialog>
+
+<!-- "Install ctrlPi", for a device with SSH and no agent: what to install, then the wait for the agent. -->
+<dialog id="install-dialog">
+  <h2>Install ctrlPi</h2>
+  <p class="in-host" id="in-host"></p>
+  <form id="in-form">
+    <div class="in-field"><label for="in-user">SSH user</label><input type="text" id="in-user" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="in-field"><label for="in-name">Agent name</label><input type="text" id="in-name" autocomplete="off" spellcheck="false" maxlength="64"></div>
+    <div class="in-field"><label for="in-key">API key</label><input type="text" id="in-key" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" placeholder="your-secret-key"></div>
+    <div class="in-field"><span>Package</span><div><label><input type="radio" name="in-pkg" value="lite" checked> Lite (recommended)</label><label><input type="radio" name="in-pkg" value="full"> Full (FastAPI /docs)</label></div></div>
+    <ol>
+      <li>Press Install: a terminal window opens.</li>
+      <li>Type the Pi's password there and press Enter. Nothing shows while you type.</li>
+      <li>Keep the window open until it says Done. The Pi may ask for the password again to start ctrlPi.</li>
+    </ol>
+    <p class="in-note">An API key left empty is the default your-secret-key, which is public: anyone on the network can control the agent, and its scripts can't be edited until the key is changed. A Pi that already has a ctrlPi config keeps its own name and key.</p>
+    <p class="in-error" id="in-error"></p>
+    <div class="in-actions"><button class="btn" type="button" id="in-cancel">Cancel</button><button class="btn primary" type="submit" id="in-go">Install</button></div>
+  </form>
+  <div id="in-progress" hidden>
+    <div id="in-how"></div>
+    <p class="in-wait"><i aria-hidden="true"></i><span>Waiting for ctrlPi to answer. It then opens here by itself.</span></p>
+    <p class="in-note">This can take several minutes. Closing this only stops the waiting, not the install.</p>
+    <div class="in-actions"><button class="btn" type="button" id="in-close">Close</button></div>
   </div>
 </dialog>
 
@@ -2177,6 +2257,8 @@
              capabilities: { console: false, run: true }, serial: '', firmwareLabel: 'ctrlPi agent' + (a.platform ? ' on ' + shortPlatform(a.platform) : ''), agent: a };
   }
   function isAgentDevice(d) { return !!d && d.folder === 'agent'; }
+  // The agent's own config (from /config/read, saved with /config/load): edit only, no run, rename or delete.
+  function isAgentConfig(p) { return isAgentDevice(currentDevice()) && p === 'config.json'; }
 
   // ── ctrlPi cloud ──
   // The signed-in user's files on api.ctrlpi.com, as one more folder device (nothing runs there).
@@ -2199,7 +2281,10 @@
   function saveCloudOn(on) {
     cloudOn = on;
     try { if (on) localStorage.setItem(CLOUD_KEY, '1'); else localStorage.removeItem(CLOUD_KEY); } catch (e) { /* storage blocked */ }
-    document.getElementById('cloud-btn').textContent = on ? 'Disconnect ctrlPi cloud' : 'Connect ctrlPi cloud';
+    // Connect stays near the top of the menu; Disconnect goes after Hide system files.
+    var btn = document.getElementById('cloud-btn');
+    btn.textContent = on ? 'Disconnect ctrlPi cloud' : 'Connect ctrlPi cloud';
+    document.getElementById(on ? 'hide-system-files' : 'add-agent-btn').after(btn);
     renderWelcomeCloud();
   }
   // Called whenever the sign-in changes: the pill follows it.
@@ -2424,27 +2509,59 @@
   var adPick = null;
   function renderAgentChoices(note) {
     adList.innerHTML = adChoices.length ? adChoices.map(function (a, i) {
+      if (a.ssh) return '<button type="button" data-i="' + i + '" class="bare' + (adPick === a ? ' sel' : '') + '">' + agentIcon +
+        esc(a.name || (a.pi ? 'Raspberry Pi' : 'SSH device')) + '<span class="ad-meta">' + esc(a.ip) + (a.pi ? ' · Raspberry Pi' : '') + ' · no ctrlPi</span></button>';
       return '<button type="button" data-i="' + i + '"' + (adPick === a ? ' class="sel"' : '') + '>' + agentIcon + esc(a.name) +
         '<span class="ad-meta">' + esc(a.ip + ':' + a.port) + (a.added ? ' · added' : a.key ? '' : ' · key needed') + '</span></button>';
     }).join('') : '<div class="fd-empty">' + esc(note || 'None of the known agents answer right now. Scan the LAN to find more.') + '</div>';
     adAdd.disabled = !adPick;
+    adAdd.textContent = adPick && adPick.ssh ? 'Install ctrlPi' : 'Add';
   }
+  // The known agents, or with scan the whole LAN: agents, and devices with SSH and no agent (Add is
+  // Install ctrlPi for those). A scan keeps what is listed and picked while it runs.
+  var adScan = document.getElementById('ad-scan');
+  var adLoad = 0;
   async function loadAgentChoices(scan) {
-    adList.innerHTML = '<div class="fd-empty">' + (scan ? 'Scanning the LAN for ctrlPi agents…' : 'Checking the known agents…') + '</div>';
+    var load = ++adLoad;
+    adScan.disabled = scan;
+    adScan.textContent = scan ? 'Scanning…' : 'Scan the LAN';
+    if (!adChoices.length) renderAgentChoices(scan ? 'Scanning the LAN for ctrlPi agents and SSH devices…' : 'Checking the known agents…');
+    var note = scan ? 'No ctrlPi agents or SSH devices answered on this network.' : '';
     try {
       var res = await serverFetch('/api/agents' + (scan ? '?scan=1' : ''));
       var data = await res.json();
-      adChoices = data.agents || [];
-      renderAgentChoices(scan ? 'No ctrlPi agents answered on this network.' : '');
-    } catch (e) { adChoices = []; renderAgentChoices('Could not list the agents: ' + e.message); }
+      if (!res.ok || data.error) throw new Error(data.error || 'the scan failed');
+      if (load !== adLoad) return;
+      var found = data.agents || [];
+      // An agent already listed stays when this scan missed its answer.
+      adChoices.forEach(function (a) {
+        if (!a.ssh && !found.some(function (b) { return b.ip === a.ip && b.port === a.port; })) found.push(a);
+      });
+      adChoices = found.concat((data.ssh || []).filter(function (d) { return !found.some(function (a) { return a.ip === d.ip; }); })
+        .map(function (d) { return { ssh: true, ip: d.ip, name: d.name, pi: d.pi }; }));
+      var was = adPick;
+      adPick = was && adChoices.find(function (a) { return a.ip === was.ip && a.port === was.port; }) || null;
+      if (!adPick) adKeyRow.hidden = true;
+    } catch (e) {
+      if (load !== adLoad) return;
+      note = 'Could not list the agents: ' + e.message;
+    }
+    adScan.disabled = false;
+    adScan.textContent = 'Scan the LAN';
+    renderAgentChoices(note);
   }
-  function openAgentDialog() {
+  // Opens with the known agents, which answer at once, then scans the LAN by itself.
+  async function openAgentDialog() {
     adPick = null;
+    adChoices = [];
     adKey.value = '';
     adKeyRow.hidden = true;
     agentDialog.showModal();
-    loadAgentChoices(false);
+    var load = adLoad + 1;
+    await loadAgentChoices(false);
+    if (load === adLoad && agentDialog.open) loadAgentChoices(true);
   }
+  agentDialog.addEventListener('close', function () { if (!agentDialog.open) adLoad++; });
   adList.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-i]');
     if (!b) return;
@@ -2452,15 +2569,16 @@
     adKey.value = '';
     adKeyLabel.textContent = 'API key';
     adKeyLabel.classList.remove('ad-error');
-    adKeyRow.hidden = adPick.key;
+    adKeyRow.hidden = adPick.ssh || adPick.key;
     renderAgentChoices();
     if (!adKeyRow.hidden) adKey.focus();
   });
-  document.getElementById('ad-scan').addEventListener('click', function () { loadAgentChoices(true); });
+  adScan.addEventListener('click', function () { loadAgentChoices(true); });
   document.getElementById('ad-cancel').addEventListener('click', function () { agentDialog.close(); });
   adKey.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); adAdd.click(); } });
   adAdd.addEventListener('click', async function () {
     if (!adPick) return;
+    if (adPick.ssh) { openInstallDialog(adPick); return; }
     adAdd.disabled = true;
     try {
       var res = await serverFetch('/api/agents/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2476,13 +2594,101 @@
       }
       if (!res.ok || data.error) throw new Error(data.error || 'The agent could not be added.');
       agentDialog.close();
-      serverAgents = serverAgents.filter(function (a) { return a.dev !== data.dev; }).concat([data]);
-      devices = devices.filter(function (d) { return d.dev !== data.dev; }).concat([agentDevice(data)]);
-      renderPills();
-      selectDev(data.dev);
+      showAddedAgent(data);
     } catch (e) { toast(e.message, true); }
     finally { adAdd.disabled = !adPick; }
   });
+  // An added agent gets its pill and opens.
+  function showAddedAgent(data) {
+    serverAgents = serverAgents.filter(function (a) { return a.dev !== data.dev; }).concat([data]);
+    devices = devices.filter(function (d) { return d.dev !== data.dev; }).concat([agentDevice(data)]);
+    renderPills();
+    selectDev(data.dev);
+  }
+
+  // Install ctrlPi: the server opens a terminal window that signs in with ssh (the password is typed
+  // there, never here) and installs pi-gpio-api; this dialog then waits for the agent and adds it.
+  var installDialog = document.getElementById('install-dialog');
+  var inForm = document.getElementById('in-form');
+  var inProgress = document.getElementById('in-progress');
+  var inError = document.getElementById('in-error');
+  var inTarget = null;
+  function openInstallDialog(target) {
+    inTarget = target;
+    document.getElementById('in-host').textContent = (target.name ? target.name + ' · ' : '') + target.ip + (target.pi ? ' · Raspberry Pi' : ' · only a Raspberry Pi can be installed; anything else is left as it is');
+    document.getElementById('in-user').value = 'pi';
+    document.getElementById('in-name').value = target.name || '';
+    document.getElementById('in-key').value = '';
+    inError.textContent = '';
+    inForm.hidden = false;
+    inProgress.hidden = true;
+    agentDialog.close();
+    installDialog.showModal();
+    document.getElementById(target.name ? 'in-key' : 'in-name').focus();
+  }
+  document.getElementById('in-cancel').addEventListener('click', function () { installDialog.close(); });
+  document.getElementById('in-close').addEventListener('click', function () { installDialog.close(); });
+  installDialog.addEventListener('close', function () { inTarget = null; });
+  inForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var target = inTarget, go = document.getElementById('in-go');
+    var key = document.getElementById('in-key').value.trim() || 'your-secret-key';
+    inError.textContent = '';
+    go.disabled = true;
+    try {
+      var res = await serverFetch('/api/agents/install', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ip: target.ip, user: document.getElementById('in-user').value, name: document.getElementById('in-name').value, key: key,
+          package: inForm.querySelector('input[name="in-pkg"]:checked').value }) });
+      var data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || 'The install could not start.');
+    } catch (err) { inError.textContent = err.message; return; }
+    finally { go.disabled = false; }
+    if (inTarget !== target) return;
+    var how = document.getElementById('in-how');
+    how.innerHTML = data.opened
+      ? '<ol><li>Go to the terminal window that opened.</li><li>Type the Pi\'s password and press Enter. Nothing shows while you type.</li><li>Wait until it says Done.</li></ol>'
+      : '<p class="in-note">No terminal window can open from here. Copy this command into a terminal on a computer on the same network, and type the Pi\'s password when it asks. It holds the API key, so don\'t share it.</p>' +
+        '<div class="mount-command"><code></code><button class="btn" type="button">Copy</button></div>';
+    if (!data.opened) {
+      how.querySelector('code').textContent = data.command;
+      how.querySelector('button').addEventListener('click', function () { copyText(data.command); });
+    }
+    inForm.hidden = true;
+    inProgress.hidden = false;
+    waitForInstall(target, key);
+  });
+  // Tries to add the agent every 5 s until it answers or the dialog is closed.
+  async function waitForInstall(target, key) {
+    while (inTarget === target) {
+      await new Promise(function (resolve) { setTimeout(resolve, 5000); });
+      if (inTarget !== target) return;
+      try {
+        var res = await serverFetch('/api/agents/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ip: target.ip, key: key, wait: true }) });
+        var data = await res.json();
+        if (data.waiting) continue;
+        if (inTarget !== target) { if (res.ok) showAddedAgent(data); return; }
+        if (res.ok) {
+          installDialog.close();
+          showAddedAgent(data);
+          toast('ctrlPi is running on ' + data.label);
+        } else if (res.status === 401 && data.code === 'key_needed') {
+          // The Pi kept an earlier config with its own key: pick it as an agent, asking for that key.
+          installDialog.close();
+          agentDialog.showModal();
+          adScan.disabled = false;
+          adScan.textContent = 'Scan the LAN';
+          adChoices = [adPick = { name: target.name || target.ip, ip: target.ip, port: 8314, key: false, added: false }];
+          adKey.value = '';
+          adKeyLabel.textContent = 'ctrlPi is running with the key it already had. API key';
+          adKeyLabel.classList.remove('ad-error');
+          adKeyRow.hidden = false;
+          renderAgentChoices();
+          adKey.focus();
+        }
+      } catch (e) { /* Not up yet, or the server is away: asked again. */ }
+    }
+  }
 
   // Removes an agent from Pico Bay (the agent itself is untouched).
   async function removeFolderDevice(dev) {
@@ -2529,7 +2735,9 @@
   function requireWriteAccess() {
     if (canWrite()) return true;
     var device = currentDevice();
-    toast(isAgentDevice(device) && device.write === 'default_key' ? 'Change the agent\'s API key from the default to edit its scripts'
+    // write.lock locks the agent's scripts, not its config.json.
+    if (curFile && isAgentConfig(curFile.path) && device.ok && device.write === 'locked') return true;
+    toast(isAgentDevice(device) && device.write === 'default_key' ? 'Change the agent\'s API key from the default to edit its ' + (curFile && isAgentConfig(curFile.path) ? 'config' : 'scripts')
       : isAgentDevice(device) && device.write === 'locked' ? 'Scripts are locked on the agent (scripts/write.lock)'
       : device && device.readOnly
       ? (device.firmwareLabel || 'This device') + ' is currently read-only'
@@ -2765,7 +2973,7 @@
     // reboot (its /restart), nothing for the cloud. A board with no hard reset (unknown firmware) greys it.
     // An agent has no interrupt: it is greyed, and its tooltip says what stops a script there.
     document.getElementById('interrupt-btn').title = agentSelected
-      ? 'An agent stops a script itself: after 15 s on a Pi; on a Pico or ESP32 use Restart agent' : '';
+      ? 'An agent stops a script itself: after script_timeout (20 s by default) on a Pi; on a Pico or ESP32 use Restart agent' : '';
     var softBtn = document.getElementById('reset-soft-btn');
     var hardBtn = document.getElementById('reset-hard-btn');
     softBtn.textContent = agentSelected ? 'Restart agent' : 'Soft reset (restart)';
@@ -2984,7 +3192,8 @@
     if (isFolderDevice(selectedDevice)) closeConsoleStream();
     else openConsoleStream();
     await loadFiles();
-    if (curDev === dev) await selectStartEntry();
+    // Always the board's overview, never a file or a folder.
+    if (curDev === dev) await selectFolder('', false);
   }
 
   // A clicked pill's device while it connects (an agent's check over the network, then the files):
@@ -3510,17 +3719,87 @@
       if ((f.size || 0) > (largest.size || 0)) largest = f;
       if (whenText(f.mtime) !== '-' && (!newest || f.mtime > newest.mtime)) newest = f;
     });
-    function card(kind, label, value, sub, title) {
+    function card(kind, label, value, sub, title, corner) {
       return '<div class="dcard ' + kind + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="dlabel">' + label +
-        '</div><div class="dvalue">' + esc(value) + '</div><div class="dsub">' + esc(sub) + '</div></div>';
+        '</div><div class="dvalue">' + esc(value) + '</div><div class="dsub">' + esc(sub) + '</div>' + (corner || '') + '</div>';
     }
     var ctrlpi = curDir === '' ? ctrlpiOnBoard() : null;
     return '<div class="dcards">' +
       card('files', 'Files', String(files.length), folders ? folders + (folders === 1 ? ' folder' : ' folders') : 'no folders') +
       card('size', 'Total size', humanSize(total), 'largest ' + largest.name + ' (' + humanSize(largest.size || 0) + ')', largest.path) +
       card('when', 'Last changed', newest ? whenText(newest.mtime) : '-', newest ? newest.name : 'no dates on this board', newest ? newest.path : '') +
-      (ctrlpi ? card('ctrlpi', 'ctrlPi API', ctrlpi.version || 'Installed', ctrlpi.where) : '') +
+      (ctrlpi ? card('ctrlpi', 'ctrlPi API', ctrlpi.version || 'Installed', ctrlpi.where, '',
+        upgradeHidden(ctrlpi.version) ? '' : '<button type="button" class="dcheck"' + (upgradeBusy[curDev] ? ' disabled>' + upgradeBusy[curDev] : ' title="Check GitHub for a newer version">Upgrade?') + '</button>') : '') +
       '</div>';
+  }
+
+  // "Upgrade?" on the ctrlPi API card: the installed version against the latest GitHub
+  // release. An agent then upgrades itself; a board on USB opens Reinstall ctrlPi API.
+  var upgradeBusy = {};   // dev -> what its card says meanwhile
+  function setUpgradeBusy(dev, text) {
+    if (text) upgradeBusy[dev] = text; else delete upgradeBusy[dev];
+    if (dev === curDev && curDir !== null && !curFile) renderFolderView();
+  }
+  // A check that found the latest version hides the link for 24 hours on that device, kept in the
+  // browser; another version on the device shows it again.
+  var UPGRADE_KEY = 'pico-bay-latest';
+  function upgradeSeen() { try { return JSON.parse(localStorage.getItem(UPGRADE_KEY)) || {}; } catch (e) { return {}; } }
+  function upgradeId() { var d = currentDevice(); return (d && d.serial) || curDev; }
+  function upgradeHidden(version) {
+    var seen = upgradeSeen()[upgradeId()];
+    return !!seen && seen.version === version && Date.now() - seen.at < 86400000;
+  }
+  function hideUpgrade(version) {
+    var seen = upgradeSeen();
+    Object.keys(seen).forEach(function (id) { if (Date.now() - seen[id].at >= 86400000) delete seen[id]; });
+    seen[upgradeId()] = { version: version, at: Date.now() };
+    try { localStorage.setItem(UPGRADE_KEY, JSON.stringify(seen)); } catch (e) { /* storage blocked */ }
+    if (curDir !== null && !curFile) renderFolderView();
+  }
+  async function checkUpgrade() {
+    var dev = curDev, agent = isAgentDevice(currentDevice()), u;
+    if (!dev || upgradeBusy[dev]) return;
+    setUpgradeBusy(dev, 'Checking...');
+    try { u = await api('/api/ctrlpi/latest', {}, dev); }
+    catch (e) { toast('Could not check for an upgrade: ' + e.message, true); return; }
+    finally { setUpgradeBusy(dev, ''); }
+    if (dev !== curDev) return;
+    if (u.state === 'latest') hideUpgrade(u.installed);
+    if (appDialog.open) return;
+    var link = '<a href="' + esc(u.url) + '" target="_blank" rel="noopener">See the release on GitHub</a>';
+    var can = u.state === 'upgrade' || u.state === 'unknown';
+    var text = u.state === 'latest' ? 'You are on the latest version (' + esc(u.installed) + ').'
+      : u.state === 'ahead' ? 'This device runs ' + esc(u.installed) + ', newer than the latest release (' + esc(u.latest) + ').'
+      : u.state === 'offline' ? 'GitHub did not answer, so the latest version is not known. Check the internet connection and try again.'
+      : '<b>' + (u.installed ? esc(u.installed) + ' to ' : 'The installed version is not known. The latest is ') + esc(u.latest) + '</b>' + (u.published ? ', released ' + esc(u.published) : '');
+    if (can) {
+      text += (u.notes ? '<div class="up-notes">' + esc(u.notes) + '</div>' : '<br>') +
+        (agent ? 'The agent downloads it, so it needs internet access. It then restarts, and its pins may switch briefly.' : 'Upgrade opens Reinstall ctrlPi API, filled in from this board.');
+    }
+    var go = await showDialog({ title: can ? 'Upgrade ctrlPi API' : 'ctrlPi API', messageHTML: '<div>' + text + '</div><div style="margin-top:10px">' + link + '</div>',
+      confirmLabel: can ? 'Upgrade' : 'OK', cancel: can });
+    if (!go || !can || dev !== curDev) return;
+    if (agent) upgradeAgent(dev, u); else openCtrlPiDialog();
+  }
+  // Sends /upgrade, then asks for the version every 5 s, for up to 5 minutes, until it changes.
+  async function upgradeAgent(dev, u) {
+    setUpgradeBusy(dev, 'Upgrading...');
+    try {
+      await api('/api/ctrlpi/upgrade', { method: 'POST' }, dev);
+      toast('Upgrading to ' + u.latest + '. The agent restarts when it is done.');
+      for (var end = Date.now() + 300000; Date.now() < end;) {
+        await new Promise(function (resolve) { setTimeout(resolve, 5000); });
+        var now = '';
+        try { now = (await (await serverFetch('/api/ctrlpi/version?dev=' + encodeURIComponent(dev))).json()).version || ''; } catch (e) { /* asked again */ }
+        if (now && now !== u.installed) {
+          toast('ctrlPi API upgraded to ' + now, false, 6000, true);
+          if (dev === curDev) loadFiles();
+          return;
+        }
+      }
+      toast('The upgrade did not finish in 5 minutes. The agent\'s log says why.', true, 12000);
+    } catch (e) { toast('Could not upgrade: ' + e.message, true, 8000); }
+    finally { setUpgradeBusy(dev, ''); }
   }
 
   // Storage by type, a card under the assistant card: one bar of the folder's bytes (all levels) by
@@ -3618,7 +3897,7 @@
   }
 
   // A folder with no README: the tips as a numbered list (Open, Edit, Run, Add), and on
-  // a ctrlPi agent a note that its scripts can be changed only with its own API key.
+  // a ctrlPi agent still on the default key a note that its scripts can be changed only with its own.
   function howToPanel() {
     var d = currentDevice();
     var write = canWrite();
@@ -3629,7 +3908,7 @@
       d && !isCloudDevice(d) ? ['run', 'Run', 'Press Run to start the open file on the ' + (agent ? 'agent' : 'board') + '; its output shows in the console.'] : null,
       write ? ['add', 'Add files', 'Drop files on the list to upload them, or use New file in the menu.'] : null,
     ].filter(Boolean);
-    var key = agent ? '<div class="hkey"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    var key = agent && d.write === 'default_key' ? '<div class="hkey"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
       '<circle cx="5.5" cy="10.5" r="3"/><path d="M7.6 8.4 13.5 2.5M11.5 4.5l2 2"/></svg>' +
       'To edit over the API, the agent needs its own API key: the default your-secret-key allows read-only.</div>' : '';
     return '<div class="dhow"><div class="hsteps">' +
@@ -3651,6 +3930,7 @@
 
   // A file in the folder view opens that file; the assistant card focuses the question box.
   dirviewEl.addEventListener('click', function (e) {
+    if (e.target.closest('.dcheck')) { checkUpgrade(); return; }
     if (e.target.closest('#dir-ask')) {
       var input = document.getElementById('ask-input');
       if (input && input.offsetParent) input.focus();
@@ -3667,21 +3947,6 @@
       openFile(row.dataset.path);
     }
   });
-
-  // On selecting a board: a root with a single folder opens it and selects its first entry;
-  // otherwise the root is selected.
-  async function selectStartEntry() {
-    var shown = shownFiles();
-    var dirs = shown.filter(function (f) { return f.isDir && f.path.indexOf('/') === -1; });
-    if (dirs.length !== 1) return selectFolder('', false);
-    var only = dirs[0].path;
-    delete collapsed[only];
-    var first = shown.filter(function (f) { return parentDir(f.path) === only; })
-      .sort(function (a, b) { return Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name); })[0];
-    if (!first) return selectFolder(only, false);
-    if (first.isDir) return selectFolder(first.path, false);
-    await openFile(first.path);
-  }
 
   // The file tree: filtered by the search box, folders collapsible, hidden files optional,
   // with per-row actions and the drop-to-upload hint.
@@ -3720,11 +3985,12 @@
             '<button class="del" title="Delete ' + (f.isDir ? 'folder' : 'file') + '" data-act="delete">' +
               '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6 4V2.5h4V4"/><path d="M3.75 4l.7 9a1.5 1.5 0 0 0 1.5 1.5h4.1a1.5 1.5 0 0 0 1.5-1.5l.7-9"/><path d="M6.5 7v4.5M9.5 7v4.5"/></svg></button>' +
           '</span>';
-      // A read-only board gets no row actions.
-      if (!canWrite()) acts = '';
-      return '<div class="file' + (f.isDir ? ' dir' : '') + (f.path === (curFile ? curFile.path : curDir) ? ' active' : '') +
+      // A read-only board gets no row actions, and the agent's config.json none at all.
+      if (!canWrite() || f.config) acts = '';
+      return '<div class="file' + (f.isDir ? ' dir' : '') + (f.config ? ' agentcfg' : '') + (f.path === (curFile ? curFile.path : curDir) ? ' active' : '') +
         '" data-path="' + esc(f.path) + '" data-dir="' + (f.isDir ? '1' : '') + '"' +
-        ' draggable="' + (!f.isDir ? 'true' : 'false') + '"' +
+        ' draggable="' + (!f.isDir && !f.config ? 'true' : 'false') + '"' +
+        (f.config ? ' title="The agent\'s configuration: pins, sensors, webhook and settings"' : '') +
         ' style="padding-left:' + (12 + depth * 14) + 'px">' +
         '<div class="frow">' + twist +
           '<span class="fname">' + esc(f.name) + (f.isDir ? '/' : '') + '</span>' + subdir + meta +
@@ -3816,19 +4082,22 @@
     explainBtn.style.display = !f.binary && typeof f.text === 'string' ? 'inline-flex' : 'none';
     explainBtn.title = explainBtn.ariaLabel = explainLine(f.path);
     var agentRun = isAgentDevice(currentDevice());
-    document.getElementById('run-btn').style.display = canRunFiles() && (isPy || agentRun) && !f.binary ? 'inline-flex' : 'none';
-    document.getElementById('run-args-btn').style.display = canRunFiles() && (isPy || agentRun) && !f.binary ? 'inline-flex' : 'none';
+    var agentCfg = isAgentConfig(f.path);
+    document.getElementById('run-btn').style.display = canRunFiles() && (isPy || agentRun) && !agentCfg && !f.binary ? 'inline-flex' : 'none';
+    document.getElementById('run-args-btn').style.display = canRunFiles() && (isPy || agentRun) && !agentCfg && !f.binary ? 'inline-flex' : 'none';
     showRunArgs();
     document.getElementById('download-btn').style.display = 'inline-flex';
     // A ctrlPi agent that refuses writes (default key, write.lock) still shows Edit, Rename and
     // Delete, greyed, with the reason; a click says it again. An agent has no folders to move to.
     var lockedAgent = agentRun && !writable && !!currentDevice().write;
+    // write.lock locks scripts only: the agent's config.json is refused only with the default key.
+    if (agentCfg && lockedAgent && currentDevice().write === 'locked') { lockedAgent = false; writable = true; }
     var lockedWhy = !lockedAgent ? '' : currentDevice().write === 'default_key'
-      ? 'Change the agent\'s API key from the default to edit its scripts' : 'Scripts are locked on the agent (scripts/write.lock)';
+      ? 'Change the agent\'s API key from the default to edit its ' + (agentCfg ? 'config' : 'scripts') : 'Scripts are locked on the agent (scripts/write.lock)';
     document.getElementById('edit-btn').style.display = (writable || lockedAgent) && !f.binary ? 'inline-flex' : 'none';
-    document.getElementById('rename-btn').style.display = writable || lockedAgent ? 'inline-flex' : 'none';
+    document.getElementById('rename-btn').style.display = (writable || lockedAgent) && !agentCfg ? 'inline-flex' : 'none';
     document.getElementById('movewrap').style.display = writable && !agentRun ? 'inline-flex' : 'none';
-    document.getElementById('del-btn').style.display = writable || lockedAgent ? 'inline-flex' : 'none';
+    document.getElementById('del-btn').style.display = (writable || lockedAgent) && !agentCfg ? 'inline-flex' : 'none';
     document.getElementById('rename-btn').title = 'Rename this file';
     document.getElementById('edit-btn').title = 'Edit this file';
     document.getElementById('del-btn').title = 'Delete this file';
@@ -5615,7 +5884,7 @@
     try {
       var run = api('/api/run?path=' + encodeURIComponent(filePath), { method: 'POST', body: '' });
       var r = run;
-      // An agent stops a script by itself after 15 s; a board's run is waited for only so long.
+      // An agent stops a script by itself (script_timeout); a board's run is waited for only so long.
       if (!isAgentDevice(device)) {
         var timer, late = {};
         r = await Promise.race([run, new Promise(function (resolve) { timer = setTimeout(resolve, ASK_RUN_WAIT_MS, late); })]);

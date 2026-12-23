@@ -3078,12 +3078,17 @@ async function runPython(dev, options = {}) {
     const args = String(options.args || '').trim();
     if (args && !RUN_ARGS_RE.test(args)) throw httpError(400, 'Arguments are letters and digits, separated by spaces.');
     const argList = args ? args.split(' ') : [];
-    // Board-side: exec the file as __main__, call read() if it defines one, and print any
+    // Board-side: exec the file (as __main__ unless it defines read()), call read() if it defines one, and print any
     // result as JSON (repr when it is not JSON-serializable).
     code = `_args = [${argList.map(pyStr).join(', ')}]\n` +
       (argList.length ? `import sys\ntry:\n    sys.argv[:] = [${pyFilePath}] + _args\nexcept Exception:\n    pass\n` : '') +
-      `_g = {'__name__': '__main__'}\n` +
       `_src = open(${pyFilePath}).read()\n` +
+      // A ctrlPi sensor script (it defines read()) runs as the agent runs it: not as __main__ (so a
+      // __main__ block that prints read() does not run it a second time), with args set.
+      `if 'def read(' in _src:\n` +
+      `    _g = {'args': tuple(_args)}\n` +
+      `else:\n` +
+      `    _g = {'__name__': '__main__'}\n` +
       `_res = None\n` +
       `try:\n` +
       `    exec(_src, _g)\n` +
@@ -3421,7 +3426,7 @@ async function callAskApi(url, body, { key = '', token = '', timeout = 20000, si
 function askQuestion(question, history, file = null, auth = {}, extra = {}) {
   return callAskApi(process.env.PICO_ASK_URL || ASK_URL,
     { question, history, ...(file ? { file } : {}), ...extra, source: 'pico-bay', client: 'pico-bay ' + VERSION },
-    { ...auth, timeout: 120000 });
+    { ...auth, timeout: 180000 });
 }
 
 // The whole request body, refused past `limit` bytes.
@@ -4524,6 +4529,26 @@ function ctrlpiBoardKind(info) {
   return null;
 }
 
+// "Upgrade?": the agent's latest GitHub release against the installed version. Only the
+// numbers count (a Pi's full package reports "0.9.71p"). state: 'latest', 'upgrade', 'ahead'
+// (newer than the release), 'unknown' (no installed version) or 'offline' (GitHub did not answer).
+const CTRLPI_REPOS = { pi: 'pi-gpio-api', pico: 'pico-gpio-api', esp32: 'esp32-gpio-api' };
+async function ctrlpiUpgradeCheck(kind, installed, get = fetch) {
+  const numbers = v => (/(\d+)\.(\d+)\.(\d+)/.exec(String(v || '')) || []).slice(1).map(Number);
+  const repo = CTRLPI_REPOS[kind];
+  const answer = { kind, installed: String(installed || ''), latest: '', published: '', notes: '', url: 'https://github.com/ctrlpi/' + repo + '/releases/latest' };
+  let release = null;
+  try {
+    const response = await get('https://api.github.com/repos/ctrlpi/' + repo + '/releases/latest', { signal: AbortSignal.timeout(10000) });
+    if (response.ok) release = await response.json();
+  } catch { /* no internet, or GitHub is down */ }
+  const to = numbers(release && release.tag_name), from = numbers(installed);
+  if (!to.length) return { ...answer, state: 'offline' };
+  const order = from.length ? to[0] - from[0] || to[1] - from[1] || to[2] - from[2] : 0;
+  return { ...answer, latest: to.join('.'), published: String(release.published_at || '').slice(0, 10), notes: String(release.body || '').slice(0, 2000),
+    state: !from.length ? 'unknown' : order > 0 ? 'upgrade' : order < 0 ? 'ahead' : 'latest' };
+}
+
 // An Error that the HTTP handler answers with `status` instead of 500.
 function httpError(status, message) {
   const error = new Error(message);
@@ -4540,6 +4565,45 @@ function httpError(status, message) {
 const AGENT_PORT = 8314;
 const AGENT_SCRIPT_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/;   // the agents' own script name rule
 const agentWriteState = new Map();   // dev -> the last /script/list write field
+
+// The agent's own config, listed first among its scripts as config.json: /config/read without the
+// live agent block and without bridges (the bridges own them), the webhook key shown as a
+// placeholder. A save goes through /config/load with the agent's current bridges, and the real
+// webhook key while the placeholder is left as it is. A script named config.json stays hidden.
+const AGENT_CONFIG = 'config.json';
+const AGENT_KEY_MASK = '(set: kept when saved)';
+const AGENT_LOAD_MAX = 8000;
+const AGENT_CONFIG_FIXED = 'config.json is the agent\'s configuration: it can be edited and saved, not renamed, deleted or run.';   // a Pico or ESP32 agent refuses a request over 8 KB
+
+function agentConfigText(cfg) {
+  const shown = { ...cfg };
+  delete shown.agent;
+  delete shown.bridges;
+  delete shown.api_key;
+  if (shown.notifications && typeof shown.notifications === 'object' && shown.notifications.webhook_key) {
+    shown.notifications = { ...shown.notifications, webhook_key: AGENT_KEY_MASK };
+  }
+  return JSON.stringify(shown, null, 2) + '\n';
+}
+
+// The body for /config/load from the edited text and the agent's config as it is now.
+function agentConfigLoad(text, current) {
+  let edited;
+  try { edited = JSON.parse(text); } catch (e) { throw httpError(400, 'config.json is not valid JSON: ' + e.message); }
+  if (!edited || typeof edited !== 'object' || Array.isArray(edited)) throw httpError(400, 'config.json must be one JSON object.');
+  const body = { ...edited };
+  delete body.agent;
+  delete body.api_key;
+  delete body.bridges;
+  for (const k of ['matter', 'matter_key', 'homekit', 'homekit_key', 'homebridge', 'homebridge_key']) delete body[k];
+  body.bridges = current.bridges && typeof current.bridges === 'object' ? current.bridges : {};
+  const realKey = current.notifications && current.notifications.webhook_key || '';
+  if (body.webhook_key === AGENT_KEY_MASK) body.webhook_key = realKey;
+  if (body.notifications && typeof body.notifications === 'object' && body.notifications.webhook_key === AGENT_KEY_MASK) {
+    body.notifications = { ...body.notifications, webhook_key: realKey };
+  }
+  return body;
+}
 
 function sharedAgentsFile(file) { return path.join(path.dirname(file), 'agents-config.json'); }
 
@@ -4638,6 +4702,7 @@ function keyRefused(status, data) {
 }
 
 // An agent's answer as an error for the page, in plain words.
+const AGENT_TIMED_OUT = 'The script was stopped: it ran past the agent\'s time limit (script_timeout, 20 s by default).';
 function agentError(status, data, agent) {
   const said = String(data.detail || data.error || '').slice(0, 200);
   if (keyRefused(status, data)) return Object.assign(httpError(401, 'The agent refused the key. Check its API key.'), { code: 'wrong_key' });
@@ -4647,7 +4712,7 @@ function agentError(status, data, agent) {
       : write === 'locked' ? 'Scripts are locked on the device (scripts/write.lock).' : said || 'The agent refused the change.');
   }
   if (status === 404) return httpError(404, said || 'Not found');
-  if (status === 504) return httpError(504, 'The script was stopped after 15 s.');
+  if (status === 504) return httpError(504, AGENT_TIMED_OUT);
   return httpError(status >= 400 ? status : 502, said || 'The agent answered with HTTP ' + status);
 }
 
@@ -4674,10 +4739,10 @@ function lanIPv4() {
   });
 }
 
-// An agent's /hello name, or null when nothing answers within 1.5 s.
-async function agentHello(ip, port) {
+// An agent's /hello name, or null when nothing answers in time.
+async function agentHello(ip, port, timeout = 1500) {
   try {
-    const response = await fetch('http://' + ip + ':' + port + '/hello', { signal: AbortSignal.timeout(1500) });
+    const response = await fetch('http://' + ip + ':' + port + '/hello', { signal: AbortSignal.timeout(timeout) });
     const data = await response.json();
     return response.ok && data && typeof data.name === 'string' ? data.name : null;
   } catch { return null; }
@@ -4699,9 +4764,120 @@ async function liveAgents(addresses) {
   return live.sort((x, y) => x.ip.localeCompare(y.ip, undefined, { numeric: true }) || x.port - y.port);
 }
 
+// True when host:port takes a TCP connection within the timeout.
+function portOpen(host, port, timeout = 1200) {
+  return new Promise(resolve => {
+    const socket = net.createConnection({ host, port });
+    const finish = open => { socket.destroy(); resolve(open); };
+    socket.setTimeout(timeout);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+  });
+}
+
+// MAC address prefixes (OUIs) registered to Raspberry Pi, as in pi-bay.
+const PI_OUIS = new Set(['b8:27:eb', 'dc:a6:32', 'e4:5f:01', '28:cd:c1', 'd8:3a:dd', '2c:cf:67', '3a:35:41', '88:a2:9e', 'ba:fb:b3']);
+
+// The addresses in the ARP table whose MAC is a Raspberry Pi's (macOS and Windows arp, Linux /proc/net/arp).
+async function piAddresses() {
+  const text = await new Promise(resolve => {
+    if (process.platform === 'linux') fs.readFile('/proc/net/arp', 'utf8', (e, data) => resolve(data || ''));
+    else execFile('arp', [process.platform === 'win32' ? '-a' : '-an'], { timeout: 5000 }, (e, out) => resolve(String(out || '')));
+  });
+  const found = new Set();
+  for (const line of text.split('\n')) {
+    const ip = /\d+\.\d+\.\d+\.\d+/.exec(line), mac = /(?:[0-9a-f]{1,2}[:-]){5}[0-9a-f]{1,2}/i.exec(line);
+    if (ip && mac && PI_OUIS.has(mac[0].toLowerCase().split(/[:-]/).slice(0, 3).map(p => p.padStart(2, '0')).join(':'))) found.add(ip[0]);
+  }
+  return found;
+}
+
+// The hosts that take an SSH connection, probed by 48 workers.
+async function sshHosts(ips, port) {
+  const open = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < ips.length) {
+      const ip = ips[next++];
+      if (await portOpen(ip, port)) open.push(ip);
+    }
+  };
+  await Promise.all(Array.from({ length: 48 }, worker));
+  return open;
+}
+
+// The name in a DNS message at offset, following compression pointers: { name, end }.
+function dnsName(message, offset) {
+  const labels = [];
+  let end = 0;
+  for (let hops = 0; hops < 64; hops++) {
+    const length = message.readUInt8(offset);
+    if (length >= 0xc0) {
+      if (!end) end = offset + 2;
+      offset = message.readUInt16BE(offset) & 0x3fff;
+    } else if (length) {
+      labels.push(message.toString('utf8', offset + 1, offset + 1 + length));
+      offset += length + 1;
+    } else return { name: labels.join('.'), end: end || offset + 1 };
+  }
+  throw new Error('bad DNS name');
+}
+
+// The .local name a device gives for its own address: one mDNS question sent straight to it (a Pi
+// answers out of the box), asked three times in 1.2 s. '' without an answer.
+function mdnsName(ip, port = 5353) {
+  const question = [...ip.split('.').reverse(), 'in-addr', 'arpa'].map(l => String.fromCharCode(l.length) + l).join('') + '\0\0\x0c\0\x01';
+  const query = Buffer.from('\0\x07\0\0\0\x01\0\0\0\0\0\0' + question, 'latin1');
+  return new Promise(resolve => {
+    const socket = require('dgram').createSocket('udp4');
+    let left = 3, timer = null;
+    const finish = name => { if (left < 0) return; left = -1; clearTimeout(timer); socket.close(); resolve(name); };
+    const ask = () => {
+      if (left-- <= 0) { left = 0; finish(''); return; }
+      socket.send(query, port, ip, () => {});
+      timer = setTimeout(ask, 400);
+    };
+    socket.on('error', () => finish(''));
+    socket.on('message', (message, from) => {
+      if (from.address !== ip) return;
+      try {
+        let at = 12;
+        for (let n = message.readUInt16BE(4); n > 0; n--) at = dnsName(message, at).end + 4;
+        for (let n = message.readUInt16BE(6); n > 0; n--) {
+          at = dnsName(message, at).end;
+          if (message.readUInt16BE(at) === 12) { finish(dnsName(message, at + 10).name); return; }
+          at += 10 + message.readUInt16BE(at + 8);
+        }
+      } catch { /* Not a readable answer: keep waiting. */ }
+    });
+    ask();
+  });
+}
+
+// The devices with SSH and no agent: [{ ip, name, pi }], Raspberry Pis first. The name is the
+// device's own .local one, else the reverse DNS one ('' without either).
+async function sshChoices(ips) {
+  const pis = await piAddresses();
+  const list = await Promise.all(ips.map(async ip => {
+    const [own, names] = await Promise.all([mdnsName(ip),
+      Promise.race([require('dns').promises.reverse(ip).catch(() => []), new Promise(resolve => setTimeout(resolve, 2000, []))])]);
+    return { ip, name: String(own || names[0] || '').split('.')[0], pi: pis.has(ip) };
+  }));
+  return list.sort((x, y) => y.pi - x.pi || x.ip.localeCompare(y.ip, undefined, { numeric: true }));
+}
+
+// The local /24 without this machine's own address.
+async function lanHosts() {
+  const own = await lanIPv4();
+  const prefix = /^(\d+\.\d+\.\d+)\.\d+$/.exec(own);
+  return prefix ? Array.from({ length: 254 }, (_, i) => prefix[1] + '.' + (i + 1)).filter(ip => ip !== own) : [];
+}
+
 // The agents to pick from, only those that answer /hello now: the shared file's and the added
-// ones, plus, with scan, every host of the local /24 on 8314.
-async function agentChoices(file, scan) {
+// ones, plus, with scan, every host of the local /24 on 8314. A scan also returns ssh: the
+// devices that answer SSH but have no agent, where one can be installed.
+async function agentChoices(file, scan, options = {}) {
   const known = new Map();
   for (const a of sharedAgents(file)) {
     const port = Number(a.port) || AGENT_PORT;
@@ -4712,17 +4888,93 @@ async function agentChoices(file, scan) {
     known.set(a.ip + ':' + port, { ip: a.ip, port, key: !!sharedKey(file, a), added: true });
   }
   const addresses = new Map(known);
-  if (scan) {
-    const prefix = /^(\d+\.\d+\.\d+)\.\d+$/.exec(await lanIPv4());
-    if (prefix) for (let i = 1; i < 255; i++) {
-      const ip = prefix[1] + '.' + i;
-      if (!addresses.has(ip + ':' + AGENT_PORT)) addresses.set(ip + ':' + AGENT_PORT, { ip, port: AGENT_PORT });
-    }
+  const own = scan ? await lanIPv4() : '';
+  const hosts = scan ? await (options.scanHosts || lanHosts)() : [];
+  for (const ip of own && !options.scanHosts ? [own, ...hosts] : hosts) {
+    if (!addresses.has(ip + ':' + AGENT_PORT)) addresses.set(ip + ':' + AGENT_PORT, { ip, port: AGENT_PORT });
   }
-  return (await liveAgents([...addresses.values()])).map(a => {
+  const [live, ssh] = await Promise.all([liveAgents([...addresses.values()]), sshHosts(hosts, options.sshPort || 22)]);
+  // A device with SSH whose agent gave no answer is asked once more, with a longer wait: a busy LAN drops answers.
+  const bare = [];
+  await Promise.all(ssh.filter(ip => !live.some(a => a.ip === ip)).map(async ip => {
+    const name = await agentHello(ip, AGENT_PORT, 4000);
+    if (name === null) bare.push(ip); else live.push({ name, ip, port: AGENT_PORT });
+  }));
+  const agents = live.map(a => {
     const k = known.get(a.ip + ':' + a.port);
     return { name: a.name, ip: a.ip, port: a.port, key: !!k?.key, added: !!k?.added };
   });
+  return scan ? { agents, ssh: await sshChoices(bare) } : { agents };
+}
+
+// ---- Install ctrlPi on a Pi (pi-gpio-api, over ssh in the computer's own terminal) ----
+
+const PI_INSTALLER_URL = 'https://raw.githubusercontent.com/ctrlpi/pi-gpio-api/main/install.sh';
+
+// What the terminal runs on the Pi: a Raspberry Pi check, config.json when there is none (so the
+// installer asks nothing), install.sh, then the service it only prints: created (the installer's
+// own unit) or restarted, and enabled at boot. sudo may ask for the password there.
+function piInstallScript({ name, key, pkg }) {
+  const config = Buffer.from(JSON.stringify({ api_key: key, name }, null, 2) + '\n').toString('base64');
+  return `set -o pipefail
+fail() { echo; echo "$1"; exit 1; }
+cd "$HOME" || exit 1
+grep -qi raspberry /proc/device-tree/model 2>/dev/null || fail "This is not a Raspberry Pi: nothing was installed."
+if [ -f pi-gpio-api/config.json ]; then
+  echo "Keeping the agent name and API key in ~/pi-gpio-api/config.json."
+else
+  mkdir -p pi-gpio-api && (umask 077; echo ${config} | base64 -d > pi-gpio-api/config.json) || fail "Could not write ~/pi-gpio-api/config.json."
+fi
+curl -fsSL ${PI_INSTALLER_URL} | bash -s -- --${pkg} || fail "The install did not finish. See the message above, then install again from Pico Bay."
+echo
+echo "Starting ctrlPi now and at every boot (the Pi may ask for the password again)..."
+unit=/etc/systemd/system/pi-gpio-api.service
+if [ ! -f "$unit" ]; then
+  printf '[Unit]\\nDescription=pi-gpio-api GPIO REST server\\nAfter=network.target\\n\\n[Service]\\nUser=%s\\nExecStart=%s\\nRestart=on-failure\\n\\n[Install]\\nWantedBy=multi-user.target\\n' "$(whoami)" "$HOME/pi-gpio-api/run.sh" | sudo tee "$unit" >/dev/null || fail "Could not create the pi-gpio-api service."
+fi
+sudo systemctl daemon-reload && sudo systemctl enable pi-gpio-api && sudo systemctl restart pi-gpio-api || fail "Could not start the pi-gpio-api service."
+echo
+echo "Done: ctrlPi is running and starts at every boot. Go back to Pico Bay."
+`;
+}
+
+// The ssh command line for it. The script travels as base64, so nothing typed in the page is ever
+// read by a shell, and the same line works in sh, zsh, PowerShell and cmd. ssh asks for the password itself.
+function piInstallCommand(input) {
+  const ip = String(input.ip || '').trim(), user = String(input.user || '').trim();
+  const name = String(input.name || '').trim(), key = String(input.key || '').trim() || CTRLPI_DEFAULT_KEY;
+  if (!net.isIPv4(ip)) throw httpError(400, 'Give the Pi\'s IPv4 address.');
+  if (!/^[a-z_][a-z0-9_.-]{0,31}$/i.test(user)) throw httpError(400, 'Give the user name you sign in to the Pi with.');
+  if (!name || name.length > 64 || /[\x00-\x1f\x7f]/.test(name)) throw httpError(400, 'An agent name is 1 to 64 characters.');
+  if (!/^[\x21-\x7e]{1,64}$/.test(key)) throw httpError(400, 'A key is 1 to 64 letters, digits or symbols, without spaces.');
+  if (!['lite', 'full'].includes(input.package)) throw httpError(400, 'Choose Lite or Full.');
+  const script = Buffer.from(piInstallScript({ name, key, pkg: input.package })).toString('base64');
+  return `ssh -t -o StrictHostKeyChecking=accept-new ${user}@${ip} "bash <(echo ${script} | base64 -d)"`;
+}
+
+// Runs a command line in a new window of the computer's own terminal. False when there is none to
+// open (no desktop). The line goes through a private temporary file that deletes itself.
+function openTerminal(command) {
+  const { platform, env } = process;
+  let terminal = null;
+  if (platform !== 'darwin' && platform !== 'win32') {
+    if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
+    const has = name => (env.PATH || '').split(path.delimiter).some(dir => dir && fs.existsSync(path.join(dir, name)));
+    terminal = [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xfce4-terminal', '-x'], ['xterm', '-e']].find(t => has(t[0]));
+    if (!terminal) return false;
+  } else if (platform === 'darwin' && env.SSH_CONNECTION) return false;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pico-bay-install-'));
+  if (platform === 'win32') {
+    const file = path.join(dir, 'install-ctrlpi.cmd');
+    fs.writeFileSync(file, '@echo off\r\n' + command + '\r\n(goto) 2>nul & rd /s /q "' + dir + '"\r\n');
+    spawn('cmd.exe', ['/c', 'start "Install ctrlPi" cmd /k ""' + file + '""'], { windowsVerbatimArguments: true, stdio: 'ignore' }).on('error', () => {});
+    return true;
+  }
+  const file = path.join(dir, 'install-ctrlpi.command');
+  fs.writeFileSync(file, '#!/bin/bash\nrm -rf "$(dirname "$0")"\nclear\n' + command + '\necho\nread -r -p "Press Enter to close. "\n', { mode: 0o700 });
+  const [cmd, args] = platform === 'darwin' ? ['open', [file]] : [terminal[0], [terminal[1], file]];
+  spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+  return true;
 }
 
 // Adds an agent once its key works: the typed key, else the one the shared file holds. Answers
@@ -4841,7 +5093,7 @@ function removeAgent(file, dev) {
 
 // The file routes on an agent: the same paths and answers as on a board, for the flat
 // scripts/ folder. Folders, ZIP, restore, console and the board's own controls are refused.
-async function handleAgentRoute(p, q, req, res, configFile) {
+async function handleAgentRoute(p, q, req, res, configFile, fetchRelease) {
   const agent = keyedAgent(configFile, q.dev);
   const dev = agentDev(agent);
   const name = value => {
@@ -4866,7 +5118,8 @@ async function handleAgentRoute(p, q, req, res, configFile) {
     // The agent's details as they are now, so an upgrade shows: saved when they changed. An agent
     // older than 0.9.70 sends no ram / flash (""), and one that does not answer keeps what is saved.
     let own = ownAgents(configFile).find(a => agentDev(a) === dev);
-    const info = (await agentCall(agent, 'GET', '/config/read').catch(() => ({ data: {} }))).data.agent;
+    const cfgRead = await agentCall(agent, 'GET', '/config/read').catch(() => ({ status: 0, data: {} }));
+    const info = cfgRead.data.agent;
     if (own && info && info.version) {
       const fresh = {};
       for (const k of ['platform', 'os', 'version', 'ram', 'flash']) fresh[k] = String(info[k] || '');
@@ -4875,15 +5128,20 @@ async function handleAgentRoute(p, q, req, res, configFile) {
         saveOwnAgents(configFile, ownAgents(configFile).map(a => agentDev(a) === dev ? own : a));
       }
     }
-    const files = (Array.isArray(data.scripts) ? data.scripts : []).filter(s => s && typeof s.name === 'string').map(s => ({
+    const files = (Array.isArray(data.scripts) ? data.scripts : []).filter(s => s && typeof s.name === 'string' && s.name !== AGENT_CONFIG).map(s => ({
       path: s.name, name: s.name, dir: '', isDir: false, size: Number(s.size) || 0,
       mtime: Math.floor((Date.parse(String(s.modified || '').replace(' ', 'T') + 'Z') || 0) / 1000),
     }));
+    if (cfgRead.status === 200) {
+      files.unshift({ path: AGENT_CONFIG, name: AGENT_CONFIG, dir: '', isDir: false, config: true,
+        size: Buffer.byteLength(agentConfigText(cfgRead.data)),
+        mtime: Math.floor((Date.parse(String(info && info.config_updated || '').replace(' ', 'T') + 'Z') || 0) / 1000) });
+    }
     sendJSON(res, 200, { files, stats: null, write: String(data.write || ''), ram: own ? own.ram || '' : '', flash: own ? own.flash || '' : '',
       version: own ? own.version || '' : '', platform: own ? own.platform || '' : '', os: own ? own.os || '' : '' });
   } else if (p === '/api/file' && req.method === 'GET') {
     const file = name(q.path);
-    const text = await read(file);
+    const text = file === AGENT_CONFIG ? agentConfigText(await call('GET', '/config/read')) : await read(file);
     if (q.download === '1') {
       const buf = Buffer.from(text, 'utf8');
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="' + file + '"',
@@ -4896,19 +5154,34 @@ async function handleAgentRoute(p, q, req, res, configFile) {
     const file = name(q.path);
     const text = asText(await readBody(req, 1024 * 1024));
     if (text === null) throw httpError(400, 'An agent keeps text scripts only.');
+    if (file === AGENT_CONFIG) {
+      // Like a script write, refused while the agent has the default key.
+      if (!agentWriteState.has(dev)) agentWriteState.set(dev, String((await call('GET', '/script/list')).write || ''));
+      if (agentWriteState.get(dev) === 'default_key') throw httpError(403, 'Change the agent\'s API key from the default to edit its config.');
+      const body = agentConfigLoad(text, await call('GET', '/config/read'));
+      const own = ownAgents(configFile).find(a => agentDev(a) === dev);
+      if (own && !/raspberry pi|linux/i.test(String(own.platform || '') + ' ' + String(own.os || '')) && Buffer.byteLength(JSON.stringify(body)) > AGENT_LOAD_MAX) {
+        throw httpError(413, 'config.json is too large for this agent (8 KB at most): shorten it, or set pins one at a time.');
+      }
+      const loaded = await call('POST', '/config/load', body);
+      sendJSON(res, 200, { ok: true, size: Buffer.byteLength(agentConfigText(loaded)) });
+      return;
+    }
     const data = await call('POST', '/script/write/' + encodeURIComponent(file), { content: text });
     sendJSON(res, 200, { ok: true, size: Number(data.size) || Buffer.byteLength(text) });
   } else if (p === '/api/file' && req.method === 'DELETE') {
+    if (name(q.path) === AGENT_CONFIG) throw httpError(400, AGENT_CONFIG_FIXED);
     await call('POST', '/script/write/' + encodeURIComponent(name(q.path)), { remove: true });
     sendJSON(res, 200, { ok: true });
   } else if (p === '/api/touch' && req.method === 'POST') {
     const file = name(q.path);
     const list = await call('GET', '/script/list');
-    if ((list.scripts || []).some(s => s && s.name === file)) throw httpError(409, 'Something with that name already exists');
+    if (file === AGENT_CONFIG || (list.scripts || []).some(s => s && s.name === file)) throw httpError(409, 'Something with that name already exists');
     await call('POST', '/script/write/' + encodeURIComponent(file), { content: '' });
     sendJSON(res, 200, { ok: true });
   } else if (p === '/api/rename' && req.method === 'POST') {
     const from = name(q.path), to = name(q.to);
+    if (from === AGENT_CONFIG || to === AGENT_CONFIG) throw httpError(400, AGENT_CONFIG_FIXED);
     const list = await call('GET', '/script/list');
     if ((list.scripts || []).some(s => s && s.name === to)) throw httpError(409, 'Something with that name already exists');
     await call('POST', '/script/write/' + encodeURIComponent(to), { content: await read(from) });
@@ -4916,11 +5189,12 @@ async function handleAgentRoute(p, q, req, res, configFile) {
     sendJSON(res, 200, { ok: true });
   } else if (p === '/api/run' && req.method === 'POST' && q.path !== undefined) {
     const file = name(q.path);
+    if (file === AGENT_CONFIG) throw httpError(400, AGENT_CONFIG_FIXED);
     const args = String(q.args || '').trim();
     if (args && !RUN_ARGS_RE.test(args)) throw httpError(400, 'Arguments are letters and digits, separated by spaces.');
     // The agents take args as a list of strings (a string answers 422).
     const r = await agentCall(agent, 'POST', '/script/run/' + encodeURIComponent(file), args ? { args: args.split(' ') } : {}, 60000);
-    if (r.status === 504) { sendJSON(res, 200, { out: '', err: 'The script was stopped after 15 s.\n', exit_code: null }); return; }
+    if (r.status === 504) { sendJSON(res, 200, { out: '', err: AGENT_TIMED_OUT + '\n', exit_code: null }); return; }
     if (r.status !== 200) throw agentError(r.status, r.data, agent);
     const output = typeof r.data.output === 'string' ? r.data.output : r.data.output === undefined ? '' : JSON.stringify(r.data.output);
     const code = Number.isInteger(r.data.exit_code) ? r.data.exit_code : 0;
@@ -4966,6 +5240,18 @@ async function handleAgentRoute(p, q, req, res, configFile) {
     const r = await agentCall(agent, 'POST', '/restart', q.hard === '1' ? { reboot: true } : {});
     if (r.status !== 200) throw agentError(r.status, r.data, agent);
     sendJSON(res, 200, { ok: true, status: String(r.data.status || '') });
+  } else if (p === '/api/ctrlpi/latest' && req.method === 'GET') {
+    const info = (await call('GET', '/config/read')).agent || {};
+    const platform = String(info.platform || '');
+    sendJSON(res, 200, await ctrlpiUpgradeCheck(/pico/i.test(platform) ? 'pico' : /esp32/i.test(platform) ? 'esp32' : 'pi', info.version, fetchRelease));
+  } else if (p === '/api/ctrlpi/upgrade' && req.method === 'POST') {
+    // The agent downloads its release and restarts by itself.
+    await call('POST', '/upgrade', {});
+    sendJSON(res, 200, { ok: true });
+  } else if (p === '/api/ctrlpi/version' && req.method === 'GET') {
+    // Asked while an upgrade runs: '' while the agent is away, which is no error.
+    const r = await agentCall(agent, 'GET', '/config/read', undefined, 5000).catch(() => null);
+    sendJSON(res, 200, { version: String((r && r.data.agent && r.data.agent.version) || '') });
   } else {
     throw httpError(400, 'Not available for a ctrlPi agent: it has one flat scripts folder.');
   }
@@ -5379,14 +5665,30 @@ function createServer(options = {}) {
       return;
     }
 
-    // ctrlPi agents: the ones to pick from (?scan=1 also sweeps the LAN), adding and removing one.
+    // ctrlPi agents: the ones to pick from (?scan=1 also sweeps the LAN, for agents and for devices
+    // with SSH and no agent), adding and removing one.
     if (p === '/api/agents' && req.method === 'GET') {
-      sendJSON(res, 200, { agents: await agentChoices(configFile, q.scan === '1') });
+      sendJSON(res, 200, await agentChoices(configFile, q.scan === '1', options));
+      return;
+    }
+    // Installs ctrlPi on a Pi over ssh, in a terminal window when the page is open on this
+    // computer; the command comes back too, to run by hand where no window can open.
+    if (p === '/api/agents/install' && req.method === 'POST') {
+      let input;
+      try { input = JSON.parse((await readBody(req, 4096)).toString('utf8')) || {}; } catch { throw httpError(400, 'Send a JSON object.'); }
+      const command = piInstallCommand(input);
+      const here = loopbackHost(req.headers.host) && /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress || '');
+      sendJSON(res, 200, { opened: here && (options.openTerminal || openTerminal)(command), command });
       return;
     }
     if (p === '/api/agents/add' && req.method === 'POST') {
       let input;
       try { input = JSON.parse((await readBody(req, 4096)).toString('utf8')) || {}; } catch { throw httpError(400, 'Send a JSON object.'); }
+      // The wait after Install ctrlPi: an agent that is not up yet is a normal answer, not an error.
+      if (input.wait === true && net.isIPv4(String(input.ip)) && await agentHello(input.ip, Number(input.port) || AGENT_PORT) === null) {
+        sendJSON(res, 200, { waiting: true });
+        return;
+      }
       try { sendJSON(res, 200, await addAgent(configFile, input)); }
       catch (e) { if (e.code === 'key_needed') { sendJSON(res, 401, { error: e.message, code: 'key_needed' }); return; } throw e; }
       return;
@@ -5616,7 +5918,7 @@ function createServer(options = {}) {
 
     // An added ctrlPi agent: its scripts/ folder over the network.
     if (p.startsWith('/api/') && typeof q.dev === 'string' && q.dev.startsWith('agent:')) {
-      await handleAgentRoute(p, q, req, res, configFile);
+      await handleAgentRoute(p, q, req, res, configFile, options.fetchRelease);
       return;
     }
 
@@ -5647,6 +5949,14 @@ function createServer(options = {}) {
     // The ctrlPi API's version on the board, from the head of its app.mpy (the folder view's card).
     if (p === '/api/ctrlpi/version' && req.method === 'GET') {
       sendJSON(res, 200, { version: await ctrlpiVersion(dev) });
+      return;
+    }
+
+    // "Upgrade?" on that card.
+    if (p === '/api/ctrlpi/latest' && req.method === 'GET') {
+      const kind = ctrlpiBoardKind(await probe(dev));
+      if (!kind) throw httpError(400, 'This board cannot run the ctrlPi API.');
+      sendJSON(res, 200, await ctrlpiUpgradeCheck(kind, await ctrlpiVersion(dev), options.fetchRelease));
       return;
     }
 
@@ -5992,6 +6302,7 @@ module.exports = {
   ctrlpiInstallFiles,
   ctrlpiFileError,
   ctrlpiBoardKind,
+  ctrlpiUpgradeCheck,
   validateUf2Image,
   espSlipEncode,
   espSlipDecode,
@@ -6064,6 +6375,9 @@ module.exports = {
   handleMcpHttp,
   writeFile,
   _test: {
+    piInstallScript,
+    piInstallCommand,
+    mdnsName,
     probeStrikes,
     mountedPath,
     winResetEspLines,
